@@ -31,11 +31,12 @@ jobs:
           makerom -help || true
 
           wget -O bannertool.zip \
-            https://github.com/Steveice10/bannertool/releases/latest/download/bannertool.zip
+            https://github.com/Epicpkmn11/bannertool/releases/download/v1.2.2/bannertool.zip
 
-          unzip bannertool.zip -d /tmp/bannertool
-          find /tmp/bannertool -type f -name bannertool -exec install -m 755 {} /usr/local/bin/bannertool \;
-
+          unzip -oj bannertool.zip 'linux-x86_64/bannertool' -d /usr/local/bin
+          chmod +x /usr/local/bin/bannertool
+          bannertool --version
+          
       - name: Build custom banner
         working-directory: 3ds
         run: |
