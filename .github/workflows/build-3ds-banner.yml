@@ -23,10 +23,12 @@ jobs:
           apt-get install -y python3 wget unzip
 
           wget -O makerom.zip \
-            https://github.com/3DSGuy/Project_CTR/releases/download/v0.18/makerom_v0.18.zip
+            https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip
 
           unzip makerom.zip -d /tmp/makerom
           find /tmp/makerom -type f -name makerom -exec install -m 755 {} /usr/local/bin/makerom \;
+
+          makerom --help
 
           wget -O bannertool.zip \
             https://github.com/Steveice10/bannertool/releases/latest/download/bannertool.zip
