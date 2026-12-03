@@ -35,7 +35,6 @@ jobs:
 
           unzip -oj bannertool.zip 'linux-x86_64/bannertool' -d /usr/local/bin
           chmod +x /usr/local/bin/bannertool
-          bannertool --version
           
       - name: Build custom banner
         working-directory: 3ds
