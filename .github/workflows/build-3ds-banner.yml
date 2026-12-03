@@ -28,7 +28,7 @@ jobs:
           unzip makerom.zip -d /tmp/makerom
           find /tmp/makerom -type f -name makerom -exec install -m 755 {} /usr/local/bin/makerom \;
 
-          makerom --help
+          makerom -help
 
           wget -O bannertool.zip \
             https://github.com/Steveice10/bannertool/releases/latest/download/bannertool.zip
