@@ -1,0 +1,64 @@
+
+name: Build Nintendo 3DS CIA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install CIA tools
+        run: |
+          apt-get update
+          apt-get install -y python3 wget unzip
+
+          wget -O makerom.zip \
+            https://github.com/3DSGuy/Project_CTR/releases/download/v0.18/makerom_v0.18.zip
+
+          unzip makerom.zip -d /tmp/makerom
+          find /tmp/makerom -type f -name makerom -exec install -m 755 {} /usr/local/bin/makerom \;
+
+          wget -O bannertool.zip \
+            https://github.com/Steveice10/bannertool/releases/latest/download/bannertool.zip
+
+          unzip bannertool.zip -d /tmp/bannertool
+          find /tmp/bannertool -type f -name bannertool -exec install -m 755 {} /usr/local/bin/bannertool \;
+
+      - name: Build custom banner
+        working-directory: 3ds
+        run: |
+          make banner
+          ls -lh banner.bin
+
+      - name: Build CIA
+        working-directory: 3ds
+        run: |
+          make clean
+          make banner
+          make cia -j$(nproc)
+
+      - name: Upload CIA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pokewalker-3DS-Custom-Banner
+          path: 3ds/pokewalker3ds.cia
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload generated banner
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pokewalker-Custom-Banner
+          path: 3ds/banner.bin
+          if-no-files-found: error
+          retention-days: 14
