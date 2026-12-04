@@ -2,6 +2,8 @@
 #include "../../shared/console_audio.h"
 #include "../../shared/walkerclassic.h"
 #include <3ds.h>
+#include "pokewalker_bgm_bin.h"
+#include <string.h>
 
 enum { SAMPLE_RATE = 22050, SAMPLE_LIMIT = 220500 };
 static enum { SILENT, NDSP, CSND } backend;
@@ -10,6 +12,8 @@ static unsigned nextBuffer;
 static ndspWaveBuf waves[2];
 static int csndChannel;
 static bool csndPlaying;
+static int16_t *bgmPcm;
+static ndspWaveBuf bgmWave;
 
 bool consoleAudioInit(void) {
     pcm[0] = linearAlloc(SAMPLE_LIMIT * sizeof(**pcm));
@@ -46,6 +50,46 @@ void consoleAudioStop(void) {
     }
 }
 
+void consoleAudioBgmStop(void) {
+    if (backend == NDSP) {
+        ndspChnWaveBufClear(1);
+    }
+}
+
+void consoleAudioBgmStart(void) {
+    if (backend != NDSP)
+        return;
+
+    if (!bgmPcm) {
+        bgmPcm = linearAlloc(pokewalker_bgm_bin_size);
+        if (!bgmPcm)
+            return;
+
+        memcpy(bgmPcm, pokewalker_bgm_bin,
+               pokewalker_bgm_bin_size);
+
+        DSP_FlushDataCache(bgmPcm, pokewalker_bgm_bin_size);
+    }
+
+    consoleAudioBgmStop();
+
+    ndspChnReset(1);
+    ndspChnSetInterp(1, NDSP_INTERP_LINEAR);
+    ndspChnSetRate(1, 22050.0f);
+    ndspChnSetFormat(1, NDSP_FORMAT_MONO_PCM16);
+
+    float mix[12] = {0.18f, 0.18f};
+    ndspChnSetMix(1, mix);
+
+    bgmWave = (ndspWaveBuf){
+        .data_pcm16 = bgmPcm,
+        .nsamples = pokewalker_bgm_bin_size / sizeof(int16_t),
+        .looping = true
+    };
+
+    ndspChnWaveBufAdd(1, &bgmWave);
+}
+
 void consoleAudioPlay(const uint8_t *eeprom, int request, int volume) {
     if (!volume) {
         consoleAudioStop();
@@ -80,14 +124,23 @@ void consoleAudioPlay(const uint8_t *eeprom, int request, int volume) {
 
 void consoleAudioExit(void) {
     consoleAudioStop();
+    consoleAudioBgmStop();
+
     if (backend == NDSP)
         ndspExit();
     else if (backend == CSND)
         csndExit();
+
     backend = SILENT;
+
     for (unsigned i = 0; i < 2; i++) {
         if (pcm[i])
             linearFree(pcm[i]);
         pcm[i] = NULL;
+    }
+
+    if (bgmPcm) {
+        linearFree(bgmPcm);
+        bgmPcm = NULL;
     }
 }
