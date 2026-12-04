@@ -1,7 +1,14 @@
 /* 3DS interface. GPL-3.0-or-later. Game sprites are read from the user's
  * EEPROM at runtime. See CREDITS.md for the Pokéwalker shell artwork. */
 #include "ui.h"
+#include "../../shared/companion_language.h"
 #include "species.h"
+
+static int language = 0;
+
+const char *uiLocal(const char *text) {
+    return companionText(language, text);
+}
 #include "../../shared/walker_shell.h"
 #include <math.h>
 #include <stdarg.h>
@@ -328,6 +335,7 @@ void uiEnd(void) {
     C3D_FrameEnd(0);
 }
 void uiTop(const UIState *s) {
+    language = s->language;
     bottomText = 0;
     background(400, s->frame);
     label(23, 12, .7f, INK, "3DS Pokewalker", 352);
@@ -392,6 +400,7 @@ static void tile(float x, float y, float w, float h, const char *a, const char *
     label(x + 19, y + 25, .55f, INK, b, w - 25);
 }
 void uiBottom(const UIState *s) {
+    language = s->language;
     bottomText = 1;
     background(320, s->frame);
     if (s->saving) {
