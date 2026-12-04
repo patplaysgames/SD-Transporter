@@ -714,7 +714,7 @@ static void classicStep(int button) {
     classic[0] = 0;
     notify("Use Phone sync to connect a phone companion.");
   }
-  walkerClassicFrame(ee, classic, nextClassicPixels, ms);
+  walkerClassicFrame(ee, classic, nextClassicPixels, ms, 0);
   if (memcmp(classicPixels, nextClassicPixels, sizeof(classicPixels))) {
     memcpy(classicPixels, nextClassicPixels, sizeof(classicPixels));
     ui.classicRevision++;
