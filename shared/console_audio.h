@@ -8,6 +8,8 @@
 bool consoleAudioInit(void);
 void consoleAudioPlay(const uint8_t *eeprom, int request, int volume);
 void consoleAudioStop(void);
+void consoleAudioBgmStart(void);
+void consoleAudioBgmStop(void);
 void consoleAudioExit(void);
 
 #endif
