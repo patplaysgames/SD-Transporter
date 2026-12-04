@@ -1,13 +1,6 @@
 /* 3DS interface. GPL-3.0-or-later. Game sprites are read from the user's
  * EEPROM at runtime. See CREDITS.md for the Pokéwalker shell artwork. */
 #include "ui.h"
-#include "../../shared/companion_game_names.h"
-#include "../../shared/companion_language.h"
-#include "../../shared/companion_font.h"
-static int language;
-static const char *uiSpecies(unsigned id) { return companionSpecies(id, language); }
-static const char *uiItem(unsigned id) { return companionItem(id, language); }
-const char *uiLocal(const char *text) { return companionText(language, text); }
 #include "species.h"
 #include "../../shared/walker_shell.h"
 #include <math.h>
@@ -22,9 +15,13 @@ static const uint8_t walkerShellTexture[] __attribute__((aligned(4))) = {
 #embed "../../shared/walker-shell-3ds.t3x"
 };
 #define RGB(r, g, b) ((uint32_t)(r) | ((uint32_t)(g) << 8) | ((uint32_t)(b) << 16) | 0xff000000u)
-static const uint32_t INK = RGB(233, 246, 240), MUTED = RGB(139, 172, 170),
-                      TEAL = RGB(68, 221, 179), GOLD = RGB(252, 202, 102), PANEL = RGB(23, 48, 59),
-                      RED = RGB(237, 111, 111), LCD = RGB(198, 219, 168);
+static const uint32_t INK = RGB(24, 43, 78),
+                      MUTED = RGB(80, 104, 143),
+                      TEAL = RGB(30, 115, 190),
+                      GOLD = RGB(244, 190, 104),
+                      PANEL = RGB(222, 204, 244),
+                      RED = RGB(220, 91, 113),
+                      LCD = RGB(153, 220, 239);
 static void rect(float x, float y, float w, float h, uint32_t c) {
     C2D_DrawRectSolid(x, y, 0, w, h, c);
 }
@@ -76,33 +73,7 @@ static void triangle(float x, float y, float w, float h, uint32_t c) {
 /* Bottom-screen text has a readable minimum size. Measure and wrap/clip
  * content instead of shrinking whole sentences into a few pixels. */
 static int bottomText;
-static float bitmapWidth(const char *text) {
-    float width = 0;
-    while (*text) {
-        const uint8_t *glyph = companionGlyph(companionNextGlyph(&text));
-        width += glyph && glyph[0] == 16 ? 12 : 8;
-    }
-    return width;
-}
-static void bitmapLabel(const char *text, float x, float y, uint32_t color) {
-    while (*text) {
-        const uint8_t *glyph = companionGlyph(companionNextGlyph(&text));
-        if (!glyph) glyph = companionGlyph('?');
-        unsigned width = glyph[0] == 16 ? 12 : 8;
-        for (unsigned row = 0; row < 12; row++) {
-            unsigned bits = companionGlyphRow(glyph, row);
-            for (unsigned col = 0; col < width;) {
-                if (!(bits & (1u << col))) { col++; continue; }
-                unsigned start = col++;
-                while (col < width && (bits & (1u << col))) col++;
-                rect(x + start, y + row, col - start, 1, color);
-            }
-        }
-        x += width;
-    }
-}
 static float textWidth(const char *str, float scale) {
-    if (companionWideText(str)) return bitmapWidth(str);
     C2D_Text text;
     float width;
     C2D_TextBufClear(measurebuf);
@@ -119,7 +90,6 @@ static unsigned previousGlyph(const char *str, unsigned length) {
     return length;
 }
 static void label(float x, float y, float scale, uint32_t c, const char *str, float maxwidth) {
-    str = companionText(language,str);
     char fitted[512];
     {
         float minimum = bottomText ? .55f : .5f;
@@ -135,10 +105,6 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
         }
         str = fitted;
     }
-    if (companionWideText(str)) {
-        bitmapLabel(str, x, y + 1, c);
-        return;
-    }
     C2D_Text t;
     C2D_TextParse(&t, textbuf, str);
     C2D_TextOptimize(&t);
@@ -149,7 +115,6 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
 }
 static void paragraph(float x, float y, float scale, uint32_t color, const char *text, float width,
                       unsigned lines, float spacing) {
-    text = companionText(language,text);
     char line[512];
     if (bottomText && scale < .55f)
         scale = .55f;
@@ -193,7 +158,7 @@ static void fmt(float x, float y, float scale, uint32_t c, float width, const ch
     char text[200];
     va_list a;
     va_start(a, f);
-    vsnprintf(text, sizeof(text), companionText(language,f), a);
+    vsnprintf(text, sizeof(text), f, a);
     va_end(a);
     label(x, y, scale, c, text, width);
 }
@@ -210,32 +175,50 @@ static void bar(float x, float y, float w, float h, float f, uint32_t color) {
         f = 0;
     if (f > 1)
         f = 1;
-    roundbox(x, y, w, h, h / 2, RGB(37, 65, 72));
+    roundbox(x, y, w, h, h / 2, RGB(183, 222, 240));
     if (f * w > h)
         roundbox(x, y, f * w, h, h / 2, color);
     else if (f > 0)
         rect(x, y, f * w, h, color);
 }
 static void background(int width, unsigned frame) {
+    // Pokewalker-inspired cyan-blue LCD background.
     for (int y = 0; y < 240; y += 4) {
-        int r = 11 + y / 32, g = 26 + y / 20, b = 40 + y / 40;
+        int r = 34 + y / 30;
+        int g = 157 + y / 18;
+        int b = 205 + y / 35;
+
+        if (r > 100) r = 100;
+        if (g > 215) g = 215;
+        if (b > 245) b = 245;
+
         rect(0, y, width, 4, RGB(r, g, b));
     }
-    circle(width - 38, 46, 21, RGB(44, 76, 80));
-    circle(width - 31, 40, 19, RGB(14, 31, 44));
-    for (int i = 0; i < 12; i++) {
-        float x = (i * 47 + 23) % width, y = (i * 23 + 17) % 120;
-        circle(x, y, 1, RGB(65, 103, 107));
+
+    // Decorative pixel pattern around the screen edges.
+    for (int y = 8; y < 225; y += 13) {
+        for (int x = 7; x < width - 7; x += 13) {
+            if (x < 23 || x > width - 24) {
+                int offset = ((x / 13) + (y / 13)) % 3;
+
+                uint32_t pixel =
+                    offset == 0 ? RGB(120, 213, 237) :
+                    offset == 1 ? RGB(91, 194, 230) :
+                                  RGB(174, 224, 244);
+
+                rect(x, y, 3, 3, pixel);
+            }
+        }
     }
-    for (int i = 0; i < 7; i++) {
-        float x = i * width / 6.f;
-        triangle(x, 155 + (i % 3) * 9, 110, 100, RGB(24, 55, 62));
+
+    // Subtle decorative horizontal LCD lines.
+    for (int y = 35; y < 220; y += 32) {
+        rect(25, y, width - 50, 1, RGB(91, 190, 220));
     }
-    for (int i = 0; i < 5; i++) {
-        float x = i * width / 4.f;
-        triangle(x, 183 + (i % 2) * 12, 120, 100, RGB(25, 66, 64));
-    }
-    rect(0, 229, width, 11, RGB(18, 45, 48));
+
+    // Bottom decorative border.
+    rect(0, 231, width, 9, RGB(39, 147, 193));
+
     (void)frame;
 }
 static void raster(const uint8_t *ee, unsigned off, int width, int height, float x, float y,
@@ -345,7 +328,6 @@ void uiEnd(void) {
     C3D_FrameEnd(0);
 }
 void uiTop(const UIState *s) {
-  language = s->language;
     bottomText = 0;
     background(400, s->frame);
     label(23, 12, .7f, INK, "3DS Pokewalker", 352);
@@ -372,7 +354,7 @@ void uiTop(const UIState *s) {
         label(214,91,.55f,INK,s->info.registered&&s->info.trainer[0]?s->info.trainer:"Unavailable",165);
         if(s->info.registered)fmt(214,124,.48f,GOLD,165,"ID %05lu",(unsigned long)s->info.trainerId);
         else label(214,124,.44f,GOLD,"ID unavailable",165);
-        label(214,158,.46f,INK,s->info.hasPokemon?uiSpecies(s->info.species):"No companion",165);
+        label(214,158,.46f,INK,s->info.hasPokemon?speciesName(s->info.species):"No companion",165);
         label(24,216,.4f,MUTED,s->filename,350);return;
     }
     infoTop(s);
@@ -381,7 +363,7 @@ void uiTop(const UIState *s) {
     if (s->screen == UI_BATTLE) {
         roundbox(211, 57, 170, 116, 10, PANEL);
         fmt(224, 66, .55f, INK, 145, "%s",
-            uiSpecies(walkerRoutePokemonId(s->ee, s->battle.encounter)));
+            speciesName(walkerRoutePokemonId(s->ee, s->battle.encounter)));
         label(225, 94, .3f, MUTED, "WILD", 60);
         label(225, 132, .3f, MUTED, "PARTNER", 80);
         for (int i = 0; i < 4; i++) {
@@ -399,17 +381,17 @@ void uiTop(const UIState *s) {
 }
 static void tile(float x, float y, float w, float h, const char *a, const char *b, int chosen,
                  uint32_t accent) {
-    roundbox(x, y, w, h, 9, chosen ? RGB(34, 87, 86) : PANEL);
+    roundbox(x, y, w, h, 9,
+         chosen ? RGB(164, 224, 244) : PANEL);
     rect(x + 7, y + 7, 4, h - 14, chosen ? GOLD : accent);
     if (chosen) {
         rect(x + 8, y, w - 16, 2, GOLD);
         rect(x + 8, y + h - 2, w - 16, 2, GOLD);
     }
-    label(x + 19, y + 5, .55f, chosen ? INK : RGB(205, 226, 221), a, w - 25);
+    label(x + 19, y + 5, .55f, INK, a, w - 25);
     label(x + 19, y + 25, .55f, INK, b, w - 25);
 }
 void uiBottom(const UIState *s) {
-  language = s->language;
     bottomText = 1;
     background(320, s->frame);
     if (s->saving) {
@@ -480,7 +462,7 @@ void uiBottom(const UIState *s) {
         fmt(20, 135, .43f, INK, 280, "%d folders   ·   %d files", s->dirs, s->files);
         if (s->validation)
             fmt(20, 159, .36f, TEAL, 280, "%d of %d walkers checked", s->done, s->total);
-        label(20, 214, .3f, MUTED, "X Folders   START Cancel", 280);
+        label(20, 214, .3f, MUTED, "START Cancel", 280);
         return;
     }
     if (s->screen == UI_LIST) {
@@ -488,9 +470,7 @@ void uiBottom(const UIState *s) {
         fmt(232, 17, .55f, TEAL, 75, "%d", s->count);
         if (!s->count) {
             label(20, 58, .43f, INK, "No .walker files yet", 280);
-            paragraph(20, 90, .55f, INK,
-                      "Press X to choose a search folder.", 280,
-                      4, 20);
+
         }
         for (int row = 0; row < 7; row++) {
             int index = s->page + row;
@@ -509,7 +489,7 @@ void uiBottom(const UIState *s) {
         }
         if (s->scanLimited)
             label(16, 212, .55f, GOLD, "Search limit reached", 288);
-        label(16, 223, .55f, INK, "X Folders  Y Games  SELECT Recovery", 288);
+        label(16, 223, .55f, INK, "D-pad / Touch   A Select   B Back", 288);
         return;
     }
     if(s->screen==UI_COURSE_CONFIRM){
@@ -609,7 +589,7 @@ void uiBottom(const UIState *s) {
         int replace=s->screen==UI_REPLACE;
         for(int i=0;i<3;i++) {
             unsigned id=replace&&s->replaceKind?walkerItemId(s->ee,i):walkerPokemonId(s->ee,i);
-            const char *name=replace&&s->replaceKind?uiItem(id):(id&&id!=65535?uiSpecies(id):"Empty");
+            const char *name=replace&&s->replaceKind?itemName(id):(id&&id!=65535?speciesName(id):"Empty");
             int y=replace?48+i*44:42+i*26;
             roundbox(12,y,296,replace?38:24,6,replace&&s->selection==i?RGB(34,87,86):PANEL);
             label(22,y+3,.55f,INK,name,replace?270:205);
@@ -620,41 +600,40 @@ void uiBottom(const UIState *s) {
             for(int i=0;i<3;i++) {
                 int y=134+i*26;
                 roundbox(12,y,296,24,6,PANEL);
-                label(22,y+3,.55f,INK,uiItem(walkerItemId(s->ee,i)),210);
+                label(22,y+3,.55f,INK,itemName(walkerItemId(s->ee,i)),210);
                 label(260,y+5,.4f,GOLD,"Item",38);
             }
         } else status(s);
     } else if (s->screen == UI_CARD) {
         fmt(20, 52, .53f, INK, 280, "Trainer  %s",
             s->info.trainer[0] ? s->info.trainer : "Not registered");
-        if(s->info.hasPokemon) fmt(20, 85, .55f, INK, 280, "%s · Lv %u", uiSpecies(s->info.species), s->info.level);
+        if(s->info.hasPokemon) fmt(20, 85, .55f, INK, 280, "%s · Lv %u", speciesName(s->info.species), s->info.level);
         else label(20,85,.55f,INK,"No partner · send a Pokémon from HGSS",280);
         fmt(20, 112, .43f, MUTED, 280, "Bond  %u / 255", s->info.friendship);
         fmt(20, 139, .43f, MUTED, 280, "%u Pokémon   ·   %u items packed", s->info.pokemonCount,
             s->info.itemCount);
         fmt(20, 167, .55f, TEAL, 280, "Lifetime: %lu steps", (unsigned long)s->info.totalSteps);
     } else if (s->screen == UI_SETTINGS) {
-        const char *labels[] = {"Time-based", "Pedometer", "Step rate", "Phone sync", "Language"};
-        for (int n = 0; n < 5; n++) {
-            roundbox(12, 40 + n * 30, 296, 27, 6, s->selection == n ? RGB(34, 87, 86) : PANEL);
-            label(22, 47 + n * 30, .55f, INK, labels[n], 170);
-            if (n == 4)
-                label(210,47+n*30,.55f,TEAL,companionLanguageName(language),88);
-            else if (n == 3)
-                label(224, 47 + n * 30, .55f, TEAL, "Open", 74);
-            else if (n == 2)
-                fmt(218, 47 + n * 30, .55f, TEAL, 82, "%us", s->secondsPerStep);
-            else
-                label(224, 47 + n * 30, .55f, TEAL,
-                      n == 0                ? (s->walkingEnabled ? "On" : "Off")
-                      : !s->sensorAvailable ? "N/A"
-                      : s->sensorEnabled    ? "On"
-                                            : "Off",
-                      74);
-        }
+        const char *labels[] = {"Pedometer", "Phone sync"};
 
-        roundbox(12,198,296,20,5,PANEL);
-        label(22,200,.5f,TEAL,"X Backups   SELECT Rewards",280);
+for (int n = 0; n < 2; n++) {
+    roundbox(12, 40 + n * 39, 296, 33, 6,
+             s->selection == n ? RGB(164, 224, 244) : PANEL);
+
+    label(22, 47 + n * 39, .55f, INK, labels[n], 170);
+
+    if (n == 1) {
+        label(224, 47 + n * 39, .55f, TEAL, "Open", 74);
+    } else {
+        label(224, 47 + n * 39, .55f, TEAL,
+              !s->sensorAvailable ? "N/A"
+              : s->sensorEnabled ? "On"
+              : "Off",
+              74);
+    }
+}
+
+
     } else if (s->screen == UI_RESULT || s->screen == UI_DISCARD_WALKER) {
         roundbox(15, 43, 290, 168, 10, PANEL);
         paragraph(26, 49, .6f, INK, s->message, 268, 2, 21);
