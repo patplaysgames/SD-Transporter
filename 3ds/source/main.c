@@ -1,7 +1,6 @@
 #include "../../shared/walkerclassic.h"
 #include "../../shared/walker_shell.h"
 #include "../../shared/console_audio.h"
-#include "../../shared/companion_language.h"
 /* Pokéwalker companion: graphical UI, walker discovery and open-session
  * walking (including sleep). GPL-3.0-or-later. */
 #include "lease.h"
@@ -138,11 +137,11 @@ static int saveFailure(const char *stage, int code) {
   ui.saveError = 1;
   snprintf(ui.saveStage, sizeof(ui.saveStage), "%s", stage);
   snprintf(ui.saveReason, sizeof(ui.saveReason),
-           uiLocal("Error %d: %s. Unsaved changes remain in memory."), code,
+           "Error %d: %s. Unsaved changes remain in memory.", code,
            strerror(code));
   if (nativeFsError)
     snprintf(ui.saveReason, sizeof(ui.saveReason),
-             uiLocal("FS %08lX, error %d. Unsaved changes remain in memory."),
+             "FS %08lX, error %d. Unsaved changes remain in memory.",
              (unsigned long)nativeFsError, code);
   ensureConfigDir();
   FILE *log = fopen(CONFIG_DIR "/save-error.log", "a");
@@ -274,7 +273,7 @@ static int updateSteps(int show) {
     else {
       char text[160];
       snprintf(text, sizeof(text),
-               uiLocal("+%lu steps  ·  %u items"),
+               "+%lu steps  ·  %u items",
                (unsigned long)report.steps, report.items);
       notify(text);
     }
@@ -290,8 +289,8 @@ static int configSave(void) {
   int ok = fprintf(f,
                    "; One step source at a "
                    "time.\nCONFIG_VERSION=3\nSECONDS_PER_STEP=%u\nSTEP_COUNTER="
-                   "%d\nPEDOMETER=%d\nEXPANDED_ITEMS=%d\nLANGUAGE=%d\n",
-                   ui.secondsPerStep, ui.walkingEnabled, ui.sensorEnabled, ui.expandedItems, ui.language) > 0;
+                   "%d\nPEDOMETER=%d\nEXPANDED_ITEMS=%d\n",
+                   ui.secondsPerStep, ui.walkingEnabled, ui.sensorEnabled, ui.expandedItems) > 0;
   if (fclose(f))
     ok = 0;
   return ok &&
@@ -359,8 +358,6 @@ static void configLoad(void) {
     if (!strncasecmp(p, "STEP_COUNTER", 12))
       ui.walkingEnabled = n != 0;
     if (!strncasecmp(p,"EXPANDED_ITEMS",14))ui.expandedItems=n==1;
-    if (!strncasecmp(p,"LANGUAGE=",9) && n>=0 && n<COMPANION_LANGUAGE_COUNT)
-      ui.language=(int)n;
     if (!strncasecmp(p, "PEDOMETER", 9))
       ui.sensorEnabled = n != 0;
   }
@@ -717,7 +714,7 @@ static void classicStep(int button) {
     classic[0] = 0;
     notify("Use Phone sync to connect a phone companion.");
   }
-  walkerClassicFrame(ee, classic, nextClassicPixels, ms, ui.language);
+  walkerClassicFrame(ee, classic, nextClassicPixels, ms);
   if (memcmp(classicPixels, nextClassicPixels, sizeof(classicPixels))) {
     memcpy(classicPixels, nextClassicPixels, sizeof(classicPixels));
     ui.classicRevision++;
@@ -810,7 +807,7 @@ static void back(void) {
     if (dirty) {
       message("Leave without saving?");
       snprintf(ui.detail, sizeof(ui.detail),
-               uiLocal("Walking progress and rewards will be discarded. Press START to save and exit."));
+               "Walking progress and rewards will be discarded. Press START to save and exit.");
       ui.screen = UI_DISCARD_WALKER;
     } else {
       closeWalker();
@@ -1180,47 +1177,61 @@ static void input(u32 down) {
     }
     if (down & KEY_A) homeAction();
   } else if (ui.screen == UI_SETTINGS) {
-    int languageRow = 4;
-    if(down & KEY_SELECT){ui.screen=UI_REWARD_SETTINGS;return;}
-    if(down & KEY_X){openBackups();return;}
-    if ((down & KEY_UP) && ui.selection > 0)
-      ui.selection--;
-    if ((down & KEY_DOWN) && ui.selection < languageRow)
-      ui.selection++;
+    if (down & KEY_SELECT) {
+      ui.screen = UI_REWARD_SETTINGS;
+      return;
+    }
+
+    if (down & KEY_X) {
+      openBackups();
+      return;
+    }
+
     if (down & KEY_TOUCH) {
-      touchPosition p;
-      hidTouchRead(&p);
-      if (p.py >= 198 && p.py < 219) {
+      touchPosition touch;
+      hidTouchRead(&touch);
+
+      if (touch.py >= 198 && touch.py < 219) {
         openBackups();
         return;
       }
-      if (p.py >= 40 && p.py < 40 + (languageRow+1)*30) {
-        ui.selection = (p.py - 40) / 30;
-        down |= ui.selection != 2 ? KEY_A : p.px < 160 ? KEY_LEFT : KEY_RIGHT;
+    }
+
+    if ((down & KEY_UP) && ui.selection > 0)
+      ui.selection--;
+
+    if ((down & KEY_DOWN) && ui.selection < 1)
+      ui.selection++;
+
+    if (down & KEY_TOUCH) {
+      touchPosition p;
+      hidTouchRead(&p);
+
+      if (p.py >= 40 && p.py < 118) {
+        int selected = (p.py - 40) / 39;
+
+        if (selected < 2) {
+          ui.selection = selected;
+          down |= KEY_A;
+        }
       }
     }
-    if (ui.selection == languageRow && (down & (KEY_A | KEY_LEFT | KEY_RIGHT))) {
-      int direction = (down & KEY_LEFT) ? -1 : 1;
-      ui.language = (ui.language + direction + COMPANION_LANGUAGE_COUNT) % COMPANION_LANGUAGE_COUNT;
-      configDirty = 1;
-      if (configSave()) configDirty = 0;
-      else saveFailure("Writing settings", errno ? errno : EIO);
-      return;
+
+    if (ui.selection == 0 &&
+        (down & (KEY_A | KEY_LEFT | KEY_RIGHT))) {
+      changeStepSource(true);
     }
-    if (ui.selection < 2 && (down & (KEY_A | KEY_LEFT | KEY_RIGHT)))
-      changeStepSource(ui.selection == 1);
-    if (ui.selection == 2 && (down & KEY_LEFT))
-      changeRate(-1);
-    if (ui.selection == 2 && (down & KEY_RIGHT))
-      changeRate(1);
-    if (ui.selection == 3 && (down & KEY_A))
+
+    if (ui.selection == 1 && (down & KEY_A)) {
       startPhoneSync();
+    }
   }
 }
 int main(void) {
   if (!uiInit())
     return 1;
   audioAvailable = consoleAudioInit();
+  consoleAudioBgmStart();
   ui.paths = paths;ui.phonePaths=phoneTargets;
   ui.folderPaths = folders;ui.folderPath = folderPath;ui.scanRoot = scanRoot;
   ui.statuses = statuses;
