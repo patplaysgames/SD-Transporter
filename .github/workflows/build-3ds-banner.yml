@@ -19,6 +19,7 @@ jobs:
 
       - name: Install CIA tools
         run: |
+          pacman -S --noconfirm 3dstools
           apt-get update
           apt-get install -y python3 wget unzip
 
