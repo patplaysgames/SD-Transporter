@@ -43,6 +43,23 @@ jobs:
           make banner
           ls -lh banner.bin
 
+      - name: Verify 3DS build tools
+        run: |
+          echo "===== PATH ====="
+          echo "$PATH"
+
+          echo "===== COMMAND LOCATIONS ====="
+          command -v 3dstool || true
+          command -v makerom || true
+          command -v bannertool || true
+
+          echo "===== 3DSTOOLS PACKAGE FILES ====="
+          pacman -Ql 3dstools || true
+
+          echo "===== SEARCH FOR 3DSTOOL ====="
+          find /opt/devkitpro /usr/local/bin \
+            -type f -name '3dstool' 2>/dev/null || true
+
       - name: Build CIA
         working-directory: 3ds
         run: |
