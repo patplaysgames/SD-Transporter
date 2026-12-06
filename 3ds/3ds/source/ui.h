@@ -19,10 +19,12 @@ enum {
     UI_SYNC,
     UI_LOCKED,
     UI_FORCE,
-    UI_BACKUPS, UI_BACKUP_DELETE, UI_DELETE_ACTIVE, UI_RECOVER_SAVE, UI_RESTORE_BACKUP, UI_REWARD_SETTINGS, UI_PHONE_TARGET, UI_PHONE_RECEIVE_CONFIRM, UI_COURSE_CONFIRM
+    UI_BACKUPS, UI_BACKUP_DELETE, UI_DELETE_ACTIVE, UI_RECOVER_SAVE, UI_RESTORE_BACKUP, UI_REWARD_SETTINGS, UI_PHONE_TARGET, UI_PHONE_RECEIVE_CONFIRM, UI_COURSE_CONFIRM, UI_WELCOME
 };
 typedef struct {
     int screen, cursor, count, page, selection, selectedPatch, activePatch, attempts, round, rounds;
+    int welcomeShown;
+    int courseMode;
     int validation, done, total, dirs, files, scanLimited, saveError, loaded, replaceKind;
     unsigned secondsPerStep, frame, now, pending, itemChoice, pendingEncounter;
     int discardPrompt, saveChoice, walkingEnabled, sensorEnabled, sensorAvailable, phoneLocked;
