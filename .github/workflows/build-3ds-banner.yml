@@ -19,45 +19,36 @@ jobs:
 
       - name: Install CIA tools
         run: |
-          dkp-pacman -S --needed --noconfirm 3dstools
           apt-get update
-          apt-get install -y python3 wget unzip
+          apt-get install -y python3 wget unzip cmake build-essential libssl-dev libcurl4-openssl-dev git
 
+          # Build 3dstool from its official source
+          git clone --depth 1 --branch v1.2.6 https://github.com/dnasdw/3dstool.git /tmp/3dstool-src
+          cmake -S /tmp/3dstool-src -B /tmp/3dstool-build -DUSE_DEP=OFF
+          cmake --build /tmp/3dstool-build --parallel "$(nproc)"
+
+          # Install the compiled executable
+          find /tmp/3dstool-build -type f -name 3dstool \
+            -exec install -m 755 {} /usr/local/bin/3dstool \;
+
+          # Verify installation
+          test -x /usr/local/bin/3dstool
+          3dstool --help || true
+
+          # Install makerom
           wget -O makerom.zip \
             https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip
 
           unzip makerom.zip -d /tmp/makerom
-          find /tmp/makerom -type f -name makerom -exec install -m 755 {} /usr/local/bin/makerom \;
+          find /tmp/makerom -type f -name makerom \
+            -exec install -m 755 {} /usr/local/bin/makerom \;
 
-          makerom -help || true
-
+          # Install bannertool
           wget -O bannertool.zip \
             https://github.com/Epicpkmn11/bannertool/releases/download/v1.2.2/bannertool.zip
 
           unzip -oj bannertool.zip 'linux-x86_64/bannertool' -d /usr/local/bin
           chmod +x /usr/local/bin/bannertool
-          
-      - name: Build custom banner
-        working-directory: 3ds
-        run: |
-          make banner
-          ls -lh banner.bin
-
-      - name: Verify 3DS build tools
-        run: |
-          echo "===== PATH ====="
-          echo "$PATH"
-
-          echo "===== PACKAGE FILES ====="
-          pacman -Ql 3dstools || true
-
-          echo "===== FIND EXECUTABLE ====="
-          find / -type f -name '3dstool' 2>/dev/null || true
-
-          echo "===== CHECK COMMON LOCATIONS ====="
-          ls -la /opt/devkitpro/tools/bin/ || true
-          ls -la /usr/bin/3dstool || true
-          ls -la /usr/local/bin/3dstool || true
 
       - name: Build CIA
         working-directory: 3ds
