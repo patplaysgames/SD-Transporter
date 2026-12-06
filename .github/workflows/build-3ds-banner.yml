@@ -48,17 +48,16 @@ jobs:
           echo "===== PATH ====="
           echo "$PATH"
 
-          echo "===== COMMAND LOCATIONS ====="
-          command -v 3dstool || true
-          command -v makerom || true
-          command -v bannertool || true
-
-          echo "===== 3DSTOOLS PACKAGE FILES ====="
+          echo "===== PACKAGE FILES ====="
           pacman -Ql 3dstools || true
 
-          echo "===== SEARCH FOR 3DSTOOL ====="
-          find /opt/devkitpro /usr/local/bin \
-            -type f -name '3dstool' 2>/dev/null || true
+          echo "===== FIND EXECUTABLE ====="
+          find / -type f -name '3dstool' 2>/dev/null || true
+
+          echo "===== CHECK COMMON LOCATIONS ====="
+          ls -la /opt/devkitpro/tools/bin/ || true
+          ls -la /usr/bin/3dstool || true
+          ls -la /usr/local/bin/3dstool || true
 
       - name: Build CIA
         working-directory: 3ds
