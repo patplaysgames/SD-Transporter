@@ -78,7 +78,7 @@ void consoleAudioBgmStart(void) {
     ndspChnSetRate(1, 22050.0f);
     ndspChnSetFormat(1, NDSP_FORMAT_MONO_PCM16);
 
-    float mix[12] = {0.32f, 0.32f};
+    float mix[12] = {0.28f, 0.28f};
     ndspChnSetMix(1, mix);
 
     bgmWave = (ndspWaveBuf){

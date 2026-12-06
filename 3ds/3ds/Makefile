@@ -37,8 +37,8 @@ SOURCES		:=	source
 DATA		:=	data
 INCLUDES	:=	include
 GRAPHICS	:=	gfx
-GFXBUILD	:=	$(BUILD)
-#ROMFS		:=	romfs
+GFXBUILD	:=	romfs/gfx
+ROMFS		:=	romfs
 APP_TITLE	:=	3DS Pokewalker
 APP_DESCRIPTION	:=	Virtual Pokewalker companion for HGSS
 APP_AUTHOR	:=	SD-Transporter
@@ -173,8 +173,11 @@ BANNERTOOL ?= bannertool
 banner:
 	$(BANNERTOOL) makebanner -i banner.png -a banner.wav -o banner.bin
 
-cia: all
-	$(MAKEROM) -f cia -target t -desc app:4 -rsf app.rsf -elf $(TARGET).elf -icon $(TARGET).smdh -banner banner.bin -o $(TARGET).cia
+cia: all $(TARGET).romfs
+	$(MAKEROM) -f cia -target t -desc app:4 -rsf app.rsf -elf $(TARGET).elf -icon $(TARGET).smdh -banner banner.bin -romfs $(TARGET).romfs -o $(TARGET).cia
+
+$(TARGET).romfs: $(ROMFS_T3XFILES)
+	3dstool -cvtf romfs $@ --romfs-dir $(ROMFS)
 
 $(BUILD):
 	@mkdir -p $@
@@ -192,7 +195,7 @@ endif
 #---------------------------------------------------------------------------------
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf $(TARGET).cia $(GFXBUILD)
+	@rm -fr $(BUILD) $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf $(TARGET).cia $(TARGET).romfs $(GFXBUILD)
 
 #---------------------------------------------------------------------------------
 $(GFXBUILD)/%.t3x	$(BUILD)/%.h	:	%.t3s

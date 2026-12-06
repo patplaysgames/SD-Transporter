@@ -517,7 +517,7 @@ static void scanStep(void) {
       ui.done = validateIndex;
       ui.progress = ui.count ? (float)validateIndex / ui.count : 1;
     } else {
-      ui.screen = UI_WELCOME;
+      ui.screen = UI_LIST;
       ui.selection = 0;
       if (ui.count)
         load(0);
@@ -739,9 +739,6 @@ static void homeAction(void) {
       notify("Audio unavailable. Check /3ds/dspfirm.cdc.");
     break;
   case 1:
-    updateSteps(1);
-    break;
-  case 2:
     ui.screen = UI_SETTINGS;
     ui.selection = 0;
     break;
@@ -945,10 +942,8 @@ static int backupInput(u32 down) {
 }
 static void input(u32 down) {
   if (ui.screen == UI_WELCOME) {
-    if (down & (KEY_A | KEY_B | KEY_TOUCH)) {
-      ui.screen = UI_LIST;
-      ui.selection = 0;
-    }
+    if (down & KEY_A) scanBegin();
+    else if (down & KEY_START) requestExit();
     return;
   }
   if (ui.saving)
@@ -958,24 +953,18 @@ static void input(u32 down) {
     syncStop();ui.phoneCursor=0;ui.screen=UI_PHONE_TARGET;return;
   }
   if(ui.screen==UI_PHONE_TARGET || ui.screen==UI_PHONE_RECEIVE_CONFIRM || ui.screen==UI_COURSE_CONFIRM){
-    if(down&KEY_B){
-      if(ui.screen==UI_PHONE_TARGET){ui.screen=ui.courseMode?UI_SETTINGS:UI_LIST;ui.courseMode=0;}
-      else ui.screen=UI_PHONE_TARGET;
-      return;
-    }
+    if(down&KEY_B){ui.screen=ui.screen==UI_PHONE_TARGET?UI_LIST:UI_PHONE_TARGET;return;}
     if(ui.screen==UI_PHONE_TARGET){
       if((down&KEY_UP)&&ui.phoneCursor>0)ui.phoneCursor--;
       if((down&KEY_DOWN)&&ui.phoneCursor+1<ui.phoneCount)ui.phoneCursor++;
-      if(down&KEY_A)ui.screen=ui.courseMode?UI_COURSE_CONFIRM:UI_PHONE_RECEIVE_CONFIRM;
+      if(down&KEY_A)ui.screen=UI_PHONE_RECEIVE_CONFIRM;
       if(down&KEY_X)ui.screen=UI_COURSE_CONFIRM;
       return;
     }
     if(ui.screen==UI_COURSE_CONFIRM){
       if(down&KEY_A){
         char message[192];int ok=hgssUnlockCourseFile(phoneTargets[ui.phoneCursor],replaceForLease,message,sizeof(message));
-        result(ok?"Courses ready":"Course unlock stopped",message);
-        resultReturn=ui.courseMode?UI_SETTINGS:UI_LIST;
-        ui.courseMode=0;
+        result(ok?"Courses ready":"Course unlock stopped",message);resultReturn=UI_LIST;
       }
       return;
     }
@@ -1179,12 +1168,13 @@ static void input(u32 down) {
   }
   if (ui.screen == UI_HOME) {
     if ((down & (KEY_LEFT | KEY_UP)) && ui.selection > 0) ui.selection--;
-    if ((down & (KEY_RIGHT | KEY_DOWN)) && ui.selection < 2) ui.selection++;
+    if ((down & (KEY_RIGHT | KEY_DOWN)) && ui.selection < 1) ui.selection++;
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.py >= 44 && p.py < 194) {
-        ui.selection = (p.py - 44) / 50;
+      if (p.py >= 64 && p.py < 181) {
+        ui.selection = (p.py - 64) / 65;
+        if (ui.selection > 1) ui.selection = 1;
         down |= KEY_A;
       }
     }
@@ -1212,14 +1202,16 @@ static void input(u32 down) {
 
     if ((down & KEY_UP) && ui.selection > 0)
       ui.selection--;
+
     if ((down & KEY_DOWN) && ui.selection < 2)
       ui.selection++;
 
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.py >= 40 && p.py < 166) {
-        int selected = (p.py - 40) / 42;
+
+      if (p.py >= 40 && p.py < 157) {
+        int selected = (p.py - 40) / 39;
         if (selected < 3) {
           ui.selection = selected;
           down |= KEY_A;
@@ -1227,26 +1219,25 @@ static void input(u32 down) {
       }
     }
 
-    if (down & KEY_A) {
-      if (ui.selection == 0) {
-        startPhoneSync();
-      } else if (ui.selection == 1) {
-        if (!ui.phoneCount) {
-          notify("No HGSS save targets found. Add a HeartGold or SoulSilver save and rescan.");
-        } else {
-          ui.courseMode = 1;
-          ui.phoneCursor = 0;
-          ui.screen = UI_PHONE_TARGET;
-        }
-      } else if (ui.selection == 2) {
-        ui.screen = UI_REWARD_SETTINGS;
+    if (ui.selection == 0 && (down & KEY_A)) {
+      startPhoneSync();
+    } else if (ui.selection == 1 && (down & KEY_A)) {
+      if (!ui.phoneCount) {
+        notify("No HGSS ROM found under /roms. Add the game save and rescan.");
+      } else {
+        syncStop(); ui.phoneCursor = 0; ui.screen = UI_PHONE_TARGET;
       }
+    } else if (ui.selection == 2 && (down & KEY_A)) {
+      ui.screen = UI_REWARD_SETTINGS;
     }
   }
 }
 int main(void) {
-  if (!uiInit())
+  romfsInit();
+  if (!uiInit()) {
+    romfsExit();
     return 1;
+  }
   audioAvailable = consoleAudioInit();
   consoleAudioBgmStart();
   ui.paths = paths;ui.phonePaths=phoneTargets;
@@ -1259,7 +1250,7 @@ int main(void) {
   configLoad();
   leaseSetReplace(replaceForLease);
   hidSetRepeatParameters(20, 6);
-  scanBegin();
+  ui.screen = UI_WELCOME;
 #ifdef __NDS__
   if (!ndsStorageReady())
     result(
@@ -1322,5 +1313,6 @@ int main(void) {
 #endif
   consoleAudioExit();
   uiExit();
+  romfsExit();
   return 0;
 }
