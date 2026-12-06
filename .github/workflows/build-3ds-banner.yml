@@ -28,17 +28,10 @@ jobs:
           cmake --build /tmp/3dstool-build --parallel "$(nproc)"
 
           # Install the compiled executable
-          # Install the compiled executable
-          THREE_DSTOOL=$(find /tmp/3dstool-build -type f -name 3dstool -executable | head -n 1)
-
-          if [ -z "$THREE_DSTOOL" ]; then
-            echo "ERROR: 3dstool executable was not found!"
-            exit 1
-          fi
-
-          install -m 755 "$THREE_DSTOOL" /usr/local/bin/3dstool
+          install -m 755 /tmp/3dstool-src/bin/Release/3dstool /usr/local/bin/3dstool
 
           # Verify installation
+          echo "===== VERIFY 3DSTOOL ====="
           command -v 3dstool
           test -x /usr/local/bin/3dstool
           3dstool --help || true
