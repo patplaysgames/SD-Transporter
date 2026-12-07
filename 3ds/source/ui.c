@@ -25,12 +25,14 @@ static const uint8_t walkerShellTexture[] __attribute__((aligned(4))) = {
 #embed "../../shared/walker-shell-3ds.t3x"
 };
 #define RGB(r, g, b) ((uint32_t)(r) | ((uint32_t)(g) << 8) | ((uint32_t)(b) << 16) | 0xff000000u)
-static const uint32_t INK = RGB(49, 45, 53),
-                      MUTED = RGB(112, 101, 111),
-                      TEAL = RGB(105, 75, 125),
-                      GOLD = RGB(230, 166, 67),
-                      PANEL = RGB(244, 231, 211),
-                      RED = RGB(190, 67, 76),
+/* Forest-green Pokéwalker palette: deep evergreen text, leaf-green accents,
+ * warm amber highlights, and soft sage panels. */
+static const uint32_t INK = RGB(31, 55, 39),
+                      MUTED = RGB(91, 116, 91),
+                      TEAL = RGB(55, 132, 78),
+                      GOLD = RGB(205, 157, 62),
+                      PANEL = RGB(235, 243, 222),
+                      RED = RGB(177, 66, 65),
                       LCD = RGB(165, 165, 155);
 static void rect(float x, float y, float w, float h, uint32_t c) {
     C2D_DrawRectSolid(x, y, 0, w, h, c);
@@ -185,7 +187,7 @@ static void bar(float x, float y, float w, float h, float f, uint32_t color) {
         f = 0;
     if (f > 1)
         f = 1;
-    roundbox(x, y, w, h, h / 2, RGB(183, 222, 240));
+    roundbox(x, y, w, h, h / 2, RGB(196, 218, 185));
     if (f * w > h)
         roundbox(x, y, f * w, h, h / 2, color);
     else if (f > 0)
@@ -247,45 +249,41 @@ static void drawRouteBackground(const UIState *s) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(routeBackground, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
 }
 static void background(int width, unsigned frame) {
-    // Pokewalker-inspired cyan-blue LCD background.
+    /* Layered evergreen-to-leaf gradient, shared by both LCDs. */
     for (int y = 0; y < 240; y += 4) {
-        int r = 34 + y / 30;
-        int g = 157 + y / 18;
-        int b = 205 + y / 35;
+        int r = 20 + y / 15;
+        int g = 66 + y / 3;
+        int b = 39 + y / 12;
 
-        if (r > 100) r = 100;
-        if (g > 215) g = 215;
-        if (b > 245) b = 245;
+        if (r > 55) r = 55;
+        if (g > 142) g = 142;
+        if (b > 62) b = 62;
 
         rect(0, y, width, 4, RGB(r, g, b));
     }
 
-    // Decorative pixel pattern around the screen edges.
+    /* Small sage pixels frame the content without competing with text. */
     for (int y = 8; y < 225; y += 13) {
         for (int x = 7; x < width - 7; x += 13) {
             if (x < 23 || x > width - 24) {
                 int offset = ((x / 13) + (y / 13)) % 3;
-
                 uint32_t pixel =
-                    offset == 0 ? RGB(120, 213, 237) :
-                    offset == 1 ? RGB(91, 194, 230) :
-                                  RGB(174, 224, 244);
-
+                    offset == 0 ? RGB(103, 157, 103) :
+                    offset == 1 ? RGB(76, 137, 83) :
+                                  RGB(139, 177, 116);
                 rect(x, y, 3, 3, pixel);
             }
         }
     }
 
-    // Subtle decorative horizontal LCD lines.
-    for (int y = 35; y < 220; y += 32) {
-        rect(25, y, width - 50, 1, RGB(91, 190, 220));
-    }
+    /* Fine horizontal lines evoke the Pokéwalker LCD while staying subtle. */
+    for (int y = 35; y < 220; y += 32)
+        rect(25, y, width - 50, 1, RGB(71, 126, 76));
 
-    // Bottom decorative border.
-    rect(0, 231, width, 9, RGB(39, 147, 193));
-
+    rect(0, 231, width, 9, RGB(24, 78, 47));
     (void)frame;
 }
+
 static void raster(const uint8_t *ee, unsigned off, int width, int height, float x, float y,
                    float scale) {
     if (!ee || off + (unsigned)width * height / 4 > WALKER_FILE_SIZE)
@@ -355,7 +353,7 @@ static void status(const UIState *s) {
     const char *text = (s->screen == UI_SETTINGS || s->screen == UI_PACK) ? s->toast : s->message;
     if (!text[0])
         return;
-    roundbox(12, 182, 296, 37, 6, RGB(28, 66, 67));
+    roundbox(12, 182, 296, 37, 6, RGB(218, 233, 205));
     paragraph(21, 183, .55f, INK, text, 278, 2, 17);
 }
 int uiInit(void) {
@@ -387,7 +385,7 @@ void uiBegin(int bottom) {
         C2D_TextBufClear(textbuf);
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     }
-    C2D_TargetClear(targets[bottom], RGB(10, 24, 35));
+    C2D_TargetClear(targets[bottom], RGB(17, 48, 30));
     C2D_SceneBegin(targets[bottom]);
 }
 void uiEnd(void) {
@@ -399,9 +397,9 @@ void uiTop(const UIState *s) {
     background(400, s->frame);
     if (s->screen == UI_CLASSIC) drawRouteBackground(s);
     label(115, 12, .7f, INK, "3DS Pokéwalker", 170);
-    rect(24, 43, 352, 1, RGB(137, 111, 105));
+    rect(24, 43, 352, 1, RGB(83, 119, 78));
     if (s->screen == UI_WELCOME) {
-        roundbox(24, 57, 352, 158, 12, RGB(250, 246, 236));
+        roundbox(24, 57, 352, 158, 12, PANEL);
         paragraph(42, 72, .47f, INK,
           "Your Pokéwalker adventure begins here! Using the built-in pedometer of your Nintendo 3DS, this app brings the walking experience of the classic Pokéwalker to your console. Take your Pokémon along, earn Watts as you walk, explore different routes, and strengthen the bond between you and your partner.", 316, 7, 18);
         label(42, 193, .5f, TEAL, "Press A button to begin!", 316);
@@ -433,14 +431,14 @@ void uiTop(const UIState *s) {
     }
     if (s->screen == UI_HOME) {
         if (s->info.hasPokemon && s->ee) {
-            roundbox(143, 61, 114, 91, 8, RGB(250, 246, 236));
+            roundbox(143, 61, 114, 91, 8, PANEL);
             raster(s->ee, 0x933e, 64, 48, 168, 82, 1.0f);
         }
         if (s->info.hasPokemon) {
-            roundbox(105, 166, 190, 35, 8, RGB(250, 246, 236));
+            roundbox(105, 166, 190, 35, 8, PANEL);
             label(120, 173, .62f, INK, speciesName(s->info.species), 160);
         } else {
-            roundbox(24, 55, 352, 151, 10, RGB(250, 246, 236));
+            roundbox(24, 55, 352, 151, 10, PANEL);
             paragraph(39, 66, .43f, INK,
               "No Pokémon transferred to the Pokéwalker. Please open your Pokémon HeartGold/Soul Silver game and transfer one to the Pokéwalker. Use select button to complete the transfer.", 322, 6, 20);
         }
@@ -457,8 +455,8 @@ void uiTop(const UIState *s) {
         label(225, 94, .3f, MUTED, "WILD", 60);
         label(225, 132, .3f, MUTED, "PARTNER", 80);
         for (int i = 0; i < 4; i++) {
-            roundbox(225 + i * 35, 110, 29, 10, 3, i < s->battle.enemyHp ? GOLD : RGB(45, 65, 70));
-            roundbox(225 + i * 35, 148, 29, 10, 3, i < s->battle.playerHp ? TEAL : RGB(45, 65, 70));
+            roundbox(225 + i * 35, 110, 29, 10, 3, i < s->battle.enemyHp ? GOLD : RGB(76, 91, 69));
+            roundbox(225 + i * 35, 148, 29, 10, 3, i < s->battle.playerHp ? TEAL : RGB(76, 91, 69));
         }
         return;
     }
@@ -472,7 +470,7 @@ void uiTop(const UIState *s) {
 static void tile(float x, float y, float w, float h, const char *a, const char *b, int chosen,
                  uint32_t accent) {
     roundbox(x, y, w, h, 9,
-         chosen ? RGB(164, 224, 244) : PANEL);
+         chosen ? RGB(190, 222, 174) : PANEL);
     rect(x + 7, y + 7, 4, h - 14, chosen ? GOLD : accent);
     if (chosen) {
         rect(x + 8, y, w - 16, 2, GOLD);
@@ -487,7 +485,7 @@ void uiBottom(const UIState *s) {
     background(320, s->frame);
     if (s->screen == UI_WELCOME) {
         label(17, 12, .68f, INK, "Welcome, Trainer!", 286);
-        roundbox(12, 48, 296, 145, 10, RGB(250, 246, 236));
+        roundbox(12, 48, 296, 145, 10, PANEL);
         paragraph(25, 65, .56f, INK, "Your Pokéwalker adventure begins here! Walk with your Pokémon, collect Watts, and discover new routes.", 270, 5, 21);
         label(17, 218, .55f, TEAL, "A Begin   START Exit", 286);
         return;
@@ -503,7 +501,7 @@ void uiBottom(const UIState *s) {
     }
     if (s->saveError) {
         label(17, 12, .7f, INK, s->discardPrompt ? "Discard changes?" : "Save failed", 290);
-        roundbox(12, 48, 296, 125, 8, RGB(64, 29, 36));
+        roundbox(12, 48, 296, 125, 8, RGB(247, 224, 216));
         if (s->discardPrompt) {
             paragraph(23, 60, .6f, INK, "Discard unsaved changes and reload the SD file?", 274, 3,
                       22);
@@ -515,7 +513,7 @@ void uiBottom(const UIState *s) {
         if (!s->discardPrompt) {
             for (int n = 0; n < 2; n++) {
                 roundbox(15 + n * 153, 181, 137, 30, 6,
-                         s->saveChoice == n ? RGB(34, 97, 87) : PANEL);
+                         s->saveChoice == n ? RGB(190, 222, 174) : PANEL);
                 label(27 + n * 153, 185, .6f, s->saveChoice == n ? GOLD : INK,
                       n ? "Discard..." : "Retry save", 113);
             }
@@ -536,7 +534,7 @@ void uiBottom(const UIState *s) {
         int first = s->folderCursor / 6 * 6;
         for (int row = 0; row < 6 && first + row < s->folderCount; row++) {
             int index = first + row, y = 69 + row * 22;
-            roundbox(12, y, 296, 20, 5, index == s->folderCursor ? RGB(37, 97, 89) : PANEL);
+            roundbox(12, y, 296, 20, 5, index == s->folderCursor ? RGB(190, 222, 174) : PANEL);
             label(20, y + 2, .5f, INK, strrchr(s->folderPaths[index], '/') + 1, 278);
         }
         label(17, 202, .47f, s->folderLimited ? GOLD : MUTED,
@@ -550,7 +548,7 @@ void uiBottom(const UIState *s) {
                   s->validation ? "Reading the 64 KiB EEPROM files"
                                 : s->scanRoot,
                   280, 2, 18);
-        roundbox(20, 110, 280, 14, 7, RGB(37, 65, 72));
+        roundbox(20, 110, 280, 14, 7, RGB(67, 91, 66));
         if (s->validation)
             bar(20, 110, 280, 14, s->progress, TEAL);
         else {
@@ -576,7 +574,7 @@ void uiBottom(const UIState *s) {
                 break;
             float y = 43 + row * 24;
             int selected = index == s->cursor;
-            roundbox(12, y, 296, 22, 5, selected ? RGB(37, 97, 89) : PANEL);
+            roundbox(12, y, 296, 22, 5, selected ? RGB(190, 222, 174) : PANEL);
             const char *p = strrchr(s->paths[index], '/');
             p = p ? p + 1 : s->paths[index];
             char displayName[160];
@@ -603,7 +601,7 @@ void uiBottom(const UIState *s) {
         label(17,12,.6f,INK,s->screen==UI_PHONE_TARGET?"Return destination":"Receive phone copy?",290);
         if(s->screen==UI_PHONE_TARGET){
             for(int row=0;row<6;row++){int n=(s->phoneCursor/6)*6+row;if(n>=s->phoneCount)break;
-                const char *name=strrchr(s->phonePaths[n],'/');roundbox(12,42+row*27,296,24,5,n==s->phoneCursor?RGB(34,87,86):PANEL);label(20,46+row*27,.45f,INK,name?name+1:s->phonePaths[n],280);
+                const char *name=strrchr(s->phonePaths[n],'/');roundbox(12,42+row*27,296,24,5,n==s->phoneCursor?RGB(190,222,174):PANEL);label(20,46+row*27,.45f,INK,name?name+1:s->phonePaths[n],280);
             }
             label(17,220,.5f,INK,"A Phone  X Courses  B Cancel",290);
         }else{
@@ -693,7 +691,7 @@ void uiBottom(const UIState *s) {
             unsigned id=replace&&s->replaceKind?walkerItemId(s->ee,i):walkerPokemonId(s->ee,i);
             const char *name=replace&&s->replaceKind?itemName(id):(id&&id!=65535?speciesName(id):"Empty");
             int y=replace?48+i*44:42+i*26;
-            roundbox(12,y,296,replace?38:24,6,replace&&s->selection==i?RGB(34,87,86):PANEL);
+            roundbox(12,y,296,replace?38:24,6,replace&&s->selection==i?RGB(190,222,174):PANEL);
             label(22,y+3,.55f,INK,name,replace?270:205);
             if(replace)fmt(22,y+23,.38f,TEAL,270,"Replace slot %d",i+1);
             else label(239,y+5,.4f,TEAL,"Pokémon",60);
@@ -720,7 +718,7 @@ void uiBottom(const UIState *s) {
 
 for (int n = 0; n < 3; n++) {
     roundbox(12, 40 + n * 39, 296, 33, 6,
-             s->selection == n ? RGB(164, 224, 244) : PANEL);
+             s->selection == n ? RGB(190, 222, 174) : PANEL);
 
     label(22, 47 + n * 39, .55f, INK, labels[n], 170);
 
