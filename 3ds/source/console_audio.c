@@ -4,6 +4,7 @@
 #include <3ds.h>
 #include "pokewalker_bgm_bin.h"
 #include <string.h>
+#include "menu_select_pcm.h"
 
 enum { SAMPLE_RATE = 22050, SAMPLE_LIMIT = 220500 };
 static enum { SILENT, NDSP, CSND } backend;
@@ -14,6 +15,8 @@ static int csndChannel;
 static bool csndPlaying;
 static int16_t *bgmPcm;
 static ndspWaveBuf bgmWave;
+static int16_t *menuPcm;
+static ndspWaveBuf menuWave;
 
 bool consoleAudioInit(void) {
     pcm[0] = linearAlloc(SAMPLE_LIMIT * sizeof(**pcm));
@@ -24,6 +27,11 @@ bool consoleAudioInit(void) {
             ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
             ndspChnSetRate(0, SAMPLE_RATE);
             ndspChnSetFormat(0, NDSP_FORMAT_MONO_PCM16);
+            ndspChnSetInterp(2, NDSP_INTERP_LINEAR);
+            ndspChnSetRate(2, 44100.0f);
+            ndspChnSetFormat(2, NDSP_FORMAT_MONO_PCM16);
+            float menuMix[12] = {0.75f, 0.75f};
+            ndspChnSetMix(2, menuMix);
             return true;
         }
         /* Installed CIA builds can use CSND when no DSP component is present. */
@@ -90,6 +98,29 @@ void consoleAudioBgmStart(void) {
     ndspChnWaveBufAdd(1, &bgmWave);
 }
 
+void consoleAudioMenuSelect(void) {
+    if (backend != NDSP && backend != CSND) return;
+    if (!menuPcm) {
+        size_t bytes = sizeof(menuSelectPcm);
+        menuPcm = linearAlloc(bytes);
+        if (!menuPcm) return;
+        memcpy(menuPcm, menuSelectPcm, bytes);
+        if (backend == NDSP) DSP_FlushDataCache(menuPcm, bytes);
+        else GSPGPU_FlushDataCache(menuPcm, bytes);
+    }
+    if (backend == NDSP) {
+        ndspChnWaveBufClear(2);
+        menuWave = (ndspWaveBuf){.data_pcm16 = menuPcm, .nsamples = MENU_SELECT_PCM_SAMPLES};
+        ndspChnWaveBufAdd(2, &menuWave);
+    } else {
+        if (csndPlaying) consoleAudioStop();
+        csndPlaying = csndPlaySound(csndChannel, SOUND_FORMAT_16BIT | SOUND_ONE_SHOT,
+                                    44100, .75f, 0, menuPcm, menuPcm,
+                                    sizeof(menuSelectPcm)) == 0;
+        csndExecCmds(true);
+    }
+}
+
 void consoleAudioPlay(const uint8_t *eeprom, int request, int volume) {
     if (!volume) {
         consoleAudioStop();
@@ -142,5 +173,9 @@ void consoleAudioExit(void) {
     if (bgmPcm) {
         linearFree(bgmPcm);
         bgmPcm = NULL;
+    }
+    if (menuPcm) {
+        linearFree(menuPcm);
+        menuPcm = NULL;
     }
 }

@@ -941,6 +941,7 @@ static int backupInput(u32 down) {
   return 1;
 }
 static void input(u32 down) {
+  if (down & KEY_TOUCH) consoleAudioMenuSelect();
   if (ui.screen == UI_WELCOME) {
     if (down & KEY_A) scanBegin();
     else if (down & KEY_START) requestExit();
@@ -953,7 +954,11 @@ static void input(u32 down) {
     syncStop();ui.phoneCursor=0;ui.screen=UI_PHONE_TARGET;return;
   }
   if(ui.screen==UI_PHONE_TARGET || ui.screen==UI_PHONE_RECEIVE_CONFIRM || ui.screen==UI_COURSE_CONFIRM){
-    if(down&KEY_B){ui.screen=ui.screen==UI_PHONE_TARGET?UI_LIST:UI_PHONE_TARGET;return;}
+    if(down&KEY_B){
+      ui.screen = ui.screen == UI_COURSE_CONFIRM ? UI_SETTINGS :
+                  ui.screen == UI_PHONE_TARGET ? UI_LIST : UI_PHONE_TARGET;
+      return;
+    }
     if(ui.screen==UI_PHONE_TARGET){
       if((down&KEY_UP)&&ui.phoneCursor>0)ui.phoneCursor--;
       if((down&KEY_DOWN)&&ui.phoneCursor+1<ui.phoneCount)ui.phoneCursor++;
@@ -1180,39 +1185,22 @@ static void input(u32 down) {
     }
     if (down & KEY_A) homeAction();
   } else if (ui.screen == UI_SETTINGS) {
-    if (down & KEY_SELECT) {
-      ui.screen = UI_REWARD_SETTINGS;
-      return;
-    }
-
     if (down & KEY_X) {
       openBackups();
       return;
     }
 
-    if (down & KEY_TOUCH) {
-      touchPosition touch;
-      hidTouchRead(&touch);
-
-      if (touch.py >= 198 && touch.py < 219) {
-        openBackups();
-        return;
-      }
-    }
-
     if ((down & KEY_UP) && ui.selection > 0)
       ui.selection--;
-
-    if ((down & KEY_DOWN) && ui.selection < 2)
+    if ((down & KEY_DOWN) && ui.selection < 1)
       ui.selection++;
 
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-
-      if (p.py >= 40 && p.py < 157) {
-        int selected = (p.py - 40) / 39;
-        if (selected < 3) {
+      if (p.py >= 58 && p.py < 168) {
+        int selected = (p.py - 58) / 62;
+        if (selected < 2) {
           ui.selection = selected;
           down |= KEY_A;
         }
@@ -1220,14 +1208,12 @@ static void input(u32 down) {
     }
 
     if (ui.selection == 0 && (down & KEY_A)) {
-      startPhoneSync();
-    } else if (ui.selection == 1 && (down & KEY_A)) {
       if (!ui.phoneCount) {
         notify("No HGSS ROM found under /roms. Add the game save and rescan.");
       } else {
-        syncStop(); ui.phoneCursor = 0; ui.screen = UI_PHONE_TARGET;
+        syncStop(); ui.phoneCursor = 0; ui.screen = UI_COURSE_CONFIRM;
       }
-    } else if (ui.selection == 2 && (down & KEY_A)) {
+    } else if (ui.selection == 1 && (down & KEY_A)) {
       ui.screen = UI_REWARD_SETTINGS;
     }
   }
@@ -1261,6 +1247,7 @@ int main(void) {
     hidScanInput();
     u32 down = hidKeysDown() | (hidKeysDownRepeat() &
                                 (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT));
+    if (down & KEY_A) consoleAudioMenuSelect();
     bool wasClassic = ui.screen == UI_CLASSIC;
     input(down);
     if (wasClassic && ui.screen != UI_CLASSIC)
