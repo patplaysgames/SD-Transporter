@@ -1,0 +1,12 @@
+SD-Transporter Pokéwalker 3DS Edition — final source archive
+
+This archive contains the current modified source tree and supplied graphics/audio assets.
+It is a SOURCE PACKAGE, not a compiled/installable CIA.
+
+Build status:
+- The 3DS toolchain (devkitARM/arm-none-eabi-gcc, tex3ds, 3dstool, makerom, bannertool) was not available in the packaging environment.
+- No CIA compilation or New Nintendo 3DS XL runtime test was performed.
+- Use the included .github/workflows/build-3ds-banner.yml workflow or follow BUILDING-WINDOWS.md to build.
+- Review the full build log and test the resulting CIA before installing it over an existing copy.
+
+Do not treat the presence of source assets or workflow configuration as proof of a successful build.
