@@ -7,9 +7,9 @@
 
 bool consoleAudioInit(void);
 void consoleAudioPlay(const uint8_t *eeprom, int request, int volume);
+void consoleAudioPlayMenuSelect(void);
 void consoleAudioStop(void);
 void consoleAudioBgmStart(void);
-void consoleAudioMenuSelect(void);
 void consoleAudioBgmStop(void);
 void consoleAudioExit(void);
 
