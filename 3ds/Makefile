@@ -92,7 +92,8 @@ PICAFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.v.pica)))
 SHLISTFILES	:=	$(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.shlist)))
 GFXFILES	:=	$(foreach dir,$(GRAPHICS),$(notdir $(wildcard $(dir)/*.t3s)))
 # OTF files are source/reference font assets, not linkable binary objects.
-BINFILES	:=	$(filter-out %.otf,$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.*))))
+# Only .bin files have a binary-to-object rule below. Keep fonts, licenses, and other data files out of OFILES.
+BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.bin)))
 
 #---------------------------------------------------------------------------------
 # use CXX for linking C++ projects, CC for standard C
