@@ -26,9 +26,6 @@ jobs:
           cmake -S /tmp/3dstool-src -B /tmp/3dstool-build -DUSE_DEP=OFF
           cmake --build /tmp/3dstool-build --parallel "$(nproc)"
           install -m 755 /tmp/3dstool-src/bin/Release/3dstool /usr/local/bin/3dstool
-          # 3dstool checks for this optional ignore-list beside its executable.
-          # An empty file suppresses the missing-file diagnostic without ignoring any files.
-          touch /usr/local/bin/ignore_3dstool.txt
           command -v 3dstool
 
           # Install makerom
