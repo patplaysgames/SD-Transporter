@@ -4,7 +4,6 @@
 #include "../../shared/companion_language.h"
 #include "species.h"
 #include "pokemon_ds_font_glyphs.h"
-#include "hgss_font_map.h"
 
 static int language = 0;
 
@@ -21,9 +20,9 @@ const char *uiLocal(const char *text) {
 static C3D_RenderTarget *targets[2];
 static C2D_SpriteSheet topBackground, bottomBackground, selectionFrame;
 static C2D_SpriteSheet welcomeBox, optionBoxBottom, optionBoxTop;
-static C2D_SpriteSheet pokemonSpriteFrame, pokemonNameFrame;
-static C2D_SpriteSheet menuTitlesTop, menuTitlesBottom, touchBackButtons, activateCancelButtons, hgssFont, hgssFontDark;
-static C2D_SpriteSheet welcomeMessage, noPokemonMessage, grassPlatform, pokemonFont;
+static C2D_SpriteSheet pokemonNameFrame;
+static C2D_SpriteSheet touchBackButtons, activateCancelButtons;
+static C2D_SpriteSheet welcomeMessage, noPokemonMessage, pokemonFont;
 static C2D_SpriteSheet gen4Sheet, routeBackground;
 static int gen4SheetIndex = -1;
 static char routeBackgroundName[64];
@@ -113,24 +112,7 @@ static int supportsBitmapFont(const char *str) {
     }
     return 1;
 }
-static int hgssGlyphIndex(unsigned cp) {
-    for (unsigned i = 0; i < HGSS_FONT_GLYPH_COUNT; i++)
-        if (hgssFontCodepoints[i] == cp) return (int)i;
-    return -1;
-}
-static int supportsHgssFont(const char *str) {
-    while (*str) {
-        unsigned bytes = 1, cp = utf8Codepoint(str, &bytes);
-        if (hgssGlyphIndex(cp) < 0) return 0;
-        str += bytes;
-    }
-    return 1;
-}
 static float textWidth(const char *str, float scale) {
-    if (supportsHgssFont(str)) {
-        unsigned count = 0; while (*str) { unsigned bytes = 1; utf8Codepoint(str, &bytes); str += bytes; count++; }
-        return count * 20.0f * scale * .72f;
-    }
     if (!supportsBitmapFont(str)) {
         C2D_Text text;
         float width = 0;
@@ -156,7 +138,8 @@ static unsigned previousGlyph(const char *str, unsigned length) {
 }
 static void label(float x, float y, float scale, uint32_t c, const char *str, float maxwidth) {
     char fitted[512];
-    float minimum = bottomText ? .66f : .62f;
+    scale *= .88f;
+    float minimum = bottomText ? .36f : .36f;
     if (scale < minimum) scale = minimum;
     snprintf(fitted, sizeof(fitted), "%s", str ? str : "");
     unsigned length = (unsigned)strlen(fitted);
@@ -165,21 +148,6 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
             length = previousGlyph(fitted, length);
             memcpy(fitted + length, "...", 4);
         } while (length && textWidth(fitted, scale) > maxwidth);
-    }
-    if (supportsHgssFont(fitted) && (hgssFont || hgssFontDark)) {
-        C2D_SpriteSheet selectedFont = (c == RGB(255,255,255) && hgssFont) ? hgssFont : hgssFontDark;
-        if (!selectedFont) selectedFont = hgssFont;
-        float glyphScale = scale * .72f;
-        const char *q = fitted;
-        while (*q) {
-            unsigned bytes = 1, cp = utf8Codepoint(q, &bytes);
-            int index = hgssGlyphIndex(cp);
-            if (index >= 0 && cp != ' ')
-                C2D_DrawImageAt(C2D_SpriteSheetGetImage(selectedFont, index), x, y - 2, 0, NULL, glyphScale, glyphScale);
-            x += 20.0f * glyphScale;
-            q += bytes;
-        }
-        return;
     }
     if (!supportsBitmapFont(fitted)) {
         C2D_Text fallback;
@@ -204,15 +172,16 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
 }
 static void centeredLabel(float centerX, float y, float scale, uint32_t color,
                           const char *text, float maxwidth) {
-    float width = textWidth(text ? text : "", scale);
+    float width = textWidth(text ? text : "", scale * .88f);
     if (width > maxwidth) width = maxwidth;
     label(centerX - width / 2.0f, y, scale, color, text, maxwidth);
 }
 static void paragraph(float x, float y, float scale, uint32_t color, const char *text, float width,
                       unsigned lines, float spacing) {
     char line[512];
-    if (bottomText && scale < .66f)
-        scale = .66f;
+    scale *= .88f;
+    if (bottomText && scale < .36f)
+        scale = .36f;
     while (*text == ' ')
         text++;
     for (unsigned row = 0; row < lines && *text; row++) {
@@ -315,23 +284,13 @@ static C2D_Image pokemonImage(unsigned dex) {
     return C2D_SpriteSheetGetImage(gen4Sheet, (dex - 1) % 64);
 }
 static void pokemonCard(const UIState *s, float x, float y, float w, float h) {
-    /* HGSS Pokéwalker companion frame. */
-    if (pokemonSpriteFrame) C2D_DrawImageAt(C2D_SpriteSheetGetImage(pokemonSpriteFrame, 0), x + (w-128)/2, y, 0, NULL, 1.0f, 1.0f);
     if (s->info.hasPokemon) {
         C2D_Image sprite = pokemonImage(s->info.species);
-        float spriteScale = 1.18f, platformScale = 1.10f;
-        float platformW = 150.0f * platformScale;
-        float platformH = 50.0f * platformScale;
-        float platformX = x + (w - platformW) / 2.0f;
-        float platformY = y + h - platformH - 22.0f;
-        if (grassPlatform)
-            C2D_DrawImageAt(C2D_SpriteSheetGetImage(grassPlatform, 0),
-                            platformX, platformY, 0, NULL, platformScale, platformScale);
+        float spriteScale = 1.18f;
         if (sprite.tex) {
             float spriteW = 96.0f * spriteScale;
             float spriteX = x + (w - spriteW) / 2.0f;
-            /* Lower the sprite into the platform so its feet visibly rest on the grass. */
-            float spriteY = platformY - 77.0f * spriteScale;
+            float spriteY = y + 13.0f;
             C2D_DrawImageAt(sprite, spriteX, spriteY, 0, NULL, spriteScale, spriteScale);
         }
         if (pokemonNameFrame) C2D_DrawImageAt(C2D_SpriteSheetGetImage(pokemonNameFrame, 0), x + (w-160)/2, y + h - 36, 0, NULL, 1.0f, 1.0f);
@@ -346,12 +305,7 @@ static void device(const UIState *s) {
     pokemonCard(s, 24, 48, 166, 160);
 }
 static void framedStatPanel(float x, float y, float w, float h) {
-    if (pokemonSpriteFrame) {
-        C2D_ImageTint tint;
-        C2D_PlainImageTint(&tint, RGBA(255,255,255,205), 1.0f);
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(pokemonSpriteFrame, 0), x, y, 0, &tint,
-                        w / 128.0f, h / 128.0f);
-    } else roundbox(x, y, w, h, 8, RGBA(246,248,235,220));
+    roundbox(x, y, w, h, 8, RGBA(246,248,235,205));
 }
 static void infoTop(const UIState *s) {
     pokemonCard(s, 24, 45, 166, 166);
@@ -407,17 +361,11 @@ int uiInit(void) {
     welcomeBox = C2D_SpriteSheetLoad("romfs:/gfx/welcome_box_asset.t3x");
     optionBoxBottom = C2D_SpriteSheetLoad("romfs:/gfx/option_box_bottom.t3x");
     optionBoxTop = C2D_SpriteSheetLoad("romfs:/gfx/option_box_top.t3x");
-    pokemonSpriteFrame = C2D_SpriteSheetLoad("romfs:/gfx/pokemon_sprite_frame.t3x");
     pokemonNameFrame = C2D_SpriteSheetLoad("romfs:/gfx/pokemon_name_frame.t3x");
-    menuTitlesTop = C2D_SpriteSheetLoad("romfs:/gfx/menu_titles_top_asset.t3x");
-    menuTitlesBottom = C2D_SpriteSheetLoad("romfs:/gfx/menu_titles_bottom_asset.t3x");
     touchBackButtons = C2D_SpriteSheetLoad("romfs:/gfx/ui_buttons.t3x");
     activateCancelButtons = C2D_SpriteSheetLoad("romfs:/gfx/activate_cancel.t3x");
-    hgssFont = C2D_SpriteSheetLoad("romfs:/gfx/hgss_font.t3x");
-    hgssFontDark = C2D_SpriteSheetLoad("romfs:/gfx/hgss_font_dark.t3x");
     welcomeMessage = C2D_SpriteSheetLoad("romfs:/gfx/welcome_message.t3x");
     noPokemonMessage = C2D_SpriteSheetLoad("romfs:/gfx/no_pokemon_message.t3x");
-    grassPlatform = C2D_SpriteSheetLoad("romfs:/gfx/grass_platform.t3x");
     pokemonFont = C2D_SpriteSheetLoad("romfs:/gfx/pokemon_ds_font.t3x");
     targets[0] = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     targets[1] = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
@@ -434,17 +382,11 @@ void uiExit(void) {
     if (welcomeBox) C2D_SpriteSheetFree(welcomeBox);
     if (optionBoxBottom) C2D_SpriteSheetFree(optionBoxBottom);
     if (optionBoxTop) C2D_SpriteSheetFree(optionBoxTop);
-    if (pokemonSpriteFrame) C2D_SpriteSheetFree(pokemonSpriteFrame);
     if (pokemonNameFrame) C2D_SpriteSheetFree(pokemonNameFrame);
-    if (menuTitlesTop) C2D_SpriteSheetFree(menuTitlesTop);
-    if (menuTitlesBottom) C2D_SpriteSheetFree(menuTitlesBottom);
     if (touchBackButtons) C2D_SpriteSheetFree(touchBackButtons);
     if (activateCancelButtons) C2D_SpriteSheetFree(activateCancelButtons);
-    if (hgssFont) C2D_SpriteSheetFree(hgssFont);
-    if (hgssFontDark) C2D_SpriteSheetFree(hgssFontDark);
     C2D_SpriteSheetFree(welcomeMessage);
     C2D_SpriteSheetFree(noPokemonMessage);
-    C2D_SpriteSheetFree(grassPlatform);
     C2D_SpriteSheetFree(pokemonFont);
     C2D_TextBufDelete(textbuf);
     C2D_TextBufDelete(measurebuf);
@@ -513,7 +455,6 @@ void uiTop(const UIState *s) {
         }
     }
     if (s->screen != UI_HOME && s->screen != UI_SETTINGS && s->screen != UI_WELCOME) {
-        centeredLabel(200, 8, .82f, INK, "3DS Pokéwalker", 360);
         if (s->screen == UI_HOME || s->screen == UI_CLASSIC ||
             s->screen == UI_RADAR || s->screen == UI_DOWSE ||
             s->screen == UI_BATTLE || s->screen == UI_PACK ||
@@ -529,11 +470,13 @@ void uiTop(const UIState *s) {
         else C2D_DrawImageAt(C2D_SpriteSheetGetImage(welcomeMessage, 0), 0, bounce, 0, NULL, 1.0f, 1.0f);
         return;
     }
-    if (menuTitlesTop) {
-        int titleIndex = (s->screen == UI_WELCOME || s->screen == UI_LIST) ? 0 :
-                         s->screen == UI_COURSE_CONFIRM ? 3 : 4;
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(menuTitlesTop, titleIndex), 0, 0, 0, NULL, 1.0f, .48f);
-    }
+    const char *topTitle = s->screen == UI_LIST ? "Pokéwalker Files" :
+                           s->screen == UI_COURSE_CONFIRM ? "Special Event / Courses" :
+                           s->screen == UI_HOME ? "Pokéwalker" :
+                           s->screen == UI_SETTINGS ? "Extras" : "3DS Pokéwalker";
+    centeredLabel(200, 8, .58f, INK, topTitle, 350);
+    centeredLabel(200.7f, 8, .58f, INK, topTitle, 350);
+    rect(200 - textWidth(topTitle, .58f * .88f) / 2.0f, 25, textWidth(topTitle, .58f * .88f), 1.5f, INK);
     if (s->screen == UI_SCAN) {
         device(s);
         label(215, 72, .55f, INK, "A little discovery", 165);
@@ -581,9 +524,8 @@ void uiTop(const UIState *s) {
         bar(214, 197, 164, 7, s->progress, GOLD);
     }
 }
-static unsigned uiFramePulse;
 static void redSelectionBorder(float x, float y, float w, float h) {
-    const float t = (uiFramePulse & 8) ? 4.5f : 3.0f;
+    const float t = 3.0f;
     rect(x - 2, y - 2, w + 4, t, RED);
     rect(x - 2, y + h - 2, w + 4, t, RED);
     rect(x - 2, y, t, h, RED);
@@ -605,7 +547,6 @@ static void tile(float x, float y, float w, float h, const char *a, const char *
 void uiBottom(const UIState *s) {
     language = s->language;
     bottomText = 1;
-    uiFramePulse = s->frame;
     background(320, s->frame);
 #define DRAW_CONTROLS_AND_RETURN() do { \
         if (!(s->screen == UI_CLASSIC && s->classicPixels) && s->screen != UI_DISCARD_WALKER && !s->saveError && s->screen != UI_COURSE_CONFIRM && s->screen != UI_RESULT && touchBackButtons) { \
@@ -616,7 +557,9 @@ void uiBottom(const UIState *s) {
         return; \
     } while (0)
     if (s->screen == UI_WELCOME) {
-        if (menuTitlesBottom) C2D_DrawImageAt(C2D_SpriteSheetGetImage(menuTitlesBottom, 0), 0, 0, 0, NULL, 1.0f, .50f);
+        centeredLabel(160, 8, .58f, INK, "Welcome", 300);
+        centeredLabel(160.7f, 8, .58f, INK, "Welcome", 300);
+        rect(135, 24, 50, 1.5f, INK);
         centeredLabel(160, 92, .72f, INK, "SELECT YOUR POKÉWALKER", 300);
         centeredLabel(160, 176, .60f, INK, "Scanning for walker files...", 300);
         DRAW_CONTROLS_AND_RETURN();
@@ -726,7 +669,9 @@ void uiBottom(const UIState *s) {
         DRAW_CONTROLS_AND_RETURN();
     }
     if(s->screen==UI_COURSE_CONFIRM){
-        if (menuTitlesBottom) C2D_DrawImageAt(C2D_SpriteSheetGetImage(menuTitlesBottom, 3), 0, 0, 0, NULL, 1.0f, .50f);
+        centeredLabel(160, 8, .58f, INK, "Special Event / Courses", 300);
+        centeredLabel(160.7f, 8, .58f, INK, "Special Event / Courses", 300);
+        rect(92, 24, 136, 1.5f, INK);
         rect(24, 40, 272, 2, INK);
         roundbox(12, 51, 296, 142, 8, RGB(255, 255, 255));
         paragraph(24, 64, .55f, INK,
@@ -754,7 +699,9 @@ void uiBottom(const UIState *s) {
         }DRAW_CONTROLS_AND_RETURN();
     }
     if(s->screen==UI_REWARD_SETTINGS) {
-        if (menuTitlesBottom) C2D_DrawImageAt(C2D_SpriteSheetGetImage(menuTitlesBottom, 5), 0, 0, 0, NULL, 1.0f, .50f);
+        centeredLabel(160, 8, .58f, INK, "Expanded Items", 300);
+        centeredLabel(160.7f, 8, .58f, INK, "Expanded Items", 300);
+        rect(117, 24, 86, 1.5f, INK);
         roundbox(12, 52, 296, 116, 7, RGB(255,255,255));
         paragraph(22, 61, .54f, INK,"Adds Master Ball, PP items, TMs, vitamins, Rare Candy, EV-training items, evolution items, held items and Heart Scales. 92% of Dowsing finds still use the course. Off by default.",276,5,20);
         centeredLabel(160, 170, .70f, INK, s->expandedItems?"Currently enabled":"Currently disabled",280);
@@ -823,12 +770,13 @@ void uiBottom(const UIState *s) {
                           : s->screen == UI_CARD     ? "Trainer card"
                           : s->screen == UI_SETTINGS ? "Extras"
                                                      : "";
-    if (heading[0] && !menuTitlesBottom) centeredLabel(160, 8, .82f, INK, heading, 300);
-    if (menuTitlesBottom && s->screen != UI_DISCARD_WALKER && s->screen != UI_RESULT) {
-        int titleIndex = s->screen == UI_HOME ? 1 : s->screen == UI_SETTINGS ? 2 :
-                         s->screen == UI_COURSE_CONFIRM ? 3 : s->screen == UI_REWARD_SETTINGS ? 5 : 4;
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(menuTitlesBottom, titleIndex), 0, 0, 0, NULL, 1.0f, .50f);
+    if (heading[0]) {
+        centeredLabel(160, 8, .58f, INK, heading, 300);
+        centeredLabel(160.7f, 8, .58f, INK, heading, 300);
+        float tw = textWidth(heading, .58f * .88f);
+        rect(160 - tw / 2.0f, 24, tw, 1.5f, INK);
     }
+
     if (s->screen == UI_HOME) {
         const char *labels[] = {"Navigate Pokéwalker", "Extras"};
         for (int i = 0; i < 2; i++) {

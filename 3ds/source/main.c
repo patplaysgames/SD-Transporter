@@ -729,6 +729,7 @@ static void homeAction(void) {
       result("Send a Pokémon first.", "Start a stroll from HeartGold or SoulSilver.");
       break;
     }
+    consoleAudioMenuSelect();
     memset(classic, 0, sizeof(classic));
     classic[19] = 2;
     classic[20] = 1;
@@ -739,6 +740,7 @@ static void homeAction(void) {
       notify("Audio unavailable. Check /3ds/dspfirm.cdc.");
     break;
   case 1:
+    consoleAudioMenuSelect();
     ui.screen = UI_SETTINGS;
     ui.selection = 0;
     break;
@@ -941,7 +943,19 @@ static int backupInput(u32 down) {
   return 1;
 }
 static void input(u32 down) {
-  if (down & KEY_TOUCH) consoleAudioMenuSelect();
+  /* The bottom strip is a pair of real controls: left = activate/touch,
+     right = Back/Cancel. Convert only taps inside those button hitboxes. */
+  if ((down & KEY_TOUCH) && ui.screen != UI_DISCARD_WALKER && !ui.saveError &&
+      ui.screen != UI_COURSE_CONFIRM && ui.screen != UI_RESULT &&
+      !(ui.screen == UI_CLASSIC && ui.classicPixels)) {
+    touchPosition p;
+    hidTouchRead(&p);
+    if (p.py >= 198 && p.py < 240) {
+      down &= ~KEY_TOUCH;
+      if (p.px >= 0 && p.px < 140) down |= KEY_A;
+      else if (p.px >= 180 && p.px < 320) down |= KEY_B;
+    }
+  }
   if (ui.screen == UI_WELCOME) {
     if (down & KEY_A) scanBegin();
     else if (down & KEY_START) requestExit();
@@ -962,12 +976,13 @@ static void input(u32 down) {
     if(ui.screen==UI_PHONE_TARGET){
       if((down&KEY_UP)&&ui.phoneCursor>0)ui.phoneCursor--;
       if((down&KEY_DOWN)&&ui.phoneCursor+1<ui.phoneCount)ui.phoneCursor++;
-      if(down&KEY_A)ui.screen=UI_PHONE_RECEIVE_CONFIRM;
+      if(down&KEY_A){ consoleAudioMenuSelect(); ui.screen=UI_PHONE_RECEIVE_CONFIRM; }
       if(down&KEY_X)ui.screen=UI_COURSE_CONFIRM;
       return;
     }
     if(ui.screen==UI_COURSE_CONFIRM){
       if(down&KEY_A){
+        consoleAudioMenuSelect();
         char message[192];int ok=hgssUnlockCourseFile(phoneTargets[ui.phoneCursor],replaceForLease,message,sizeof(message));
         result(ok?"Courses ready":"Course unlock stopped",message);resultReturn=UI_LIST;
       }
@@ -993,6 +1008,7 @@ static void input(u32 down) {
   if(ui.screen==UI_REWARD_SETTINGS){
     if(down & KEY_B){ui.screen=UI_SETTINGS;return;}
     if(down & (KEY_A|KEY_X)){
+      consoleAudioMenuSelect();
       ui.expandedItems=(down&KEY_A)!=0;
       configDirty=1;
       notify(ui.expandedItems?"Expanded Dowsing enabled.":"Original rewards enabled.");
@@ -1104,9 +1120,11 @@ static void input(u32 down) {
     return;
   }
   if (ui.screen == UI_DISCARD_WALKER) {
-    if (down & KEY_A)
+    if (down & KEY_A) {
+      consoleAudioMenuSelect();
       closeWalker();
-    else if (down & KEY_B) {
+    } else if (down & KEY_B) {
+      consoleAudioMenuSelect();
       ui.screen = UI_HOME;
       message("");
     }
@@ -1140,8 +1158,9 @@ static void input(u32 down) {
     ui.page = ui.cursor / 7 * 7;
     if (old != ui.cursor)
       load(ui.cursor);
-    if (down & KEY_A)
-      openWalker();
+    if (down & KEY_A) {
+      if (ui.count && ui.cursor < ui.count) { consoleAudioMenuSelect(); openWalker(); }
+    }
     return;
   }
   if (ui.screen == UI_RESULT) {
@@ -1211,9 +1230,11 @@ static void input(u32 down) {
       if (!ui.phoneCount) {
         notify("No HGSS ROM found under /roms. Add the game save and rescan.");
       } else {
+        consoleAudioMenuSelect();
         syncStop(); ui.phoneCursor = 0; ui.screen = UI_COURSE_CONFIRM;
       }
     } else if (ui.selection == 1 && (down & KEY_A)) {
+      consoleAudioMenuSelect();
       ui.screen = UI_REWARD_SETTINGS;
     }
   }
@@ -1247,7 +1268,6 @@ int main(void) {
     hidScanInput();
     u32 down = hidKeysDown() | (hidKeysDownRepeat() &
                                 (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT));
-    if (down & KEY_A) consoleAudioMenuSelect();
     bool wasClassic = ui.screen == UI_CLASSIC;
     input(down);
     if (wasClassic && ui.screen != UI_CLASSIC)
