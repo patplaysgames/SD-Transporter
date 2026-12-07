@@ -329,6 +329,9 @@ static void requestExit(void) {
 }
 static void configLoad(void) {
   ui.secondsPerStep = WALKER_DEFAULT_SECONDS_PER_STEP;
+  /* Expanded Dowsing is enabled for a clean installation. Existing explicit
+   * user settings are still respected when the config file is present. */
+  ui.expandedItems = 1;
 #ifdef __NDS__
   ui.walkingEnabled = 1;
   ui.sensorEnabled = 0;
@@ -419,6 +422,100 @@ static int joinPath(char *out, size_t size, const char *parent, const char *name
 
 static int dotEntry(const char *name) {
   return !strcmp(name, ".") || !strcmp(name, "..");
+}
+
+/* Resolve exactly one active walker from the selected HGSS ROM.  The ROM
+ * header is authoritative for the game code; the save filename is derived
+ * from that ROM's basename and is looked up only in /roms/nds/saves/. */
+static int selectHgssWalker(int soulSilver) {
+  const char *romRoot = "sdmc:/roms/nds";
+  const char *saveRoot = "sdmc:/roms/nds/saves";
+  DIR *dir = opendir(romRoot);
+  if (!dir) {
+    result("Nintendo DS folder not found.",
+           "Place the HeartGold/SoulSilver ROM in sdmc:/roms/nds/.");
+    resultReturn = UI_VERSION_SELECT;
+    return 0;
+  }
+  struct dirent *entry;
+  char selectedPath[512] = {0};
+  int matchingRoms = 0;
+  while ((entry = readdir(dir)) != NULL) {
+    if (!ends(entry->d_name, ".nds"))
+      continue;
+    char romPath[512];
+    if (!joinPath(romPath, sizeof(romPath), romRoot, entry->d_name))
+      continue;
+    FILE *rom = fopen(romPath, "rb");
+    if (!rom)
+      continue;
+    unsigned char header[16];
+    int validHeader = fread(header, 1, sizeof(header), rom) == sizeof(header);
+    fclose(rom);
+    if (!validHeader || memcmp(header + 12, soulSilver ? "IPG" : "IPK", 3))
+      continue;
+    matchingRoms++;
+    size_t stem = strlen(entry->d_name) - 4;
+    char saveName[512], savePath[512];
+    int n = snprintf(saveName, sizeof(saveName), "%.*s.walker", (int)stem,
+                     entry->d_name);
+    if (n < 0 || n >= (int)sizeof(saveName) ||
+        !joinPath(savePath, sizeof(savePath), saveRoot, saveName))
+      continue;
+    struct stat st;
+    if (stat(savePath, &st) || !S_ISREG(st.st_mode))
+      continue;
+    if (selectedPath[0]) {
+      closedir(dir);
+      result("More than one matching save found.",
+             "Keep only one active .walker save for this game in /roms/nds/saves/.");
+      resultReturn = UI_VERSION_SELECT;
+      return 0;
+    }
+    snprintf(selectedPath, sizeof(selectedPath), "%s", savePath);
+  }
+  closedir(dir);
+  if (!selectedPath[0]) {
+    result(matchingRoms ? "No matching Pokéwalker save found."
+                        : "Matching game ROM not found.",
+           matchingRoms
+               ? "The save must be in /roms/nds/saves/ and have the same filename as its .nds ROM, with a .walker extension."
+               : soulSilver
+                     ? "Add a SoulSilver ROM (game code IPG) to /roms/nds/."
+                     : "Add a HeartGold ROM (game code IPK) to /roms/nds/.");
+    resultReturn = UI_VERSION_SELECT;
+    return 0;
+  }
+  if (leaseInspect(selectedPath, 0) || !readFile(selectedPath, ee) ||
+      !walkerRead(ee, &ui.info)) {
+    result("The matching Pokéwalker save is invalid or in use.",
+           "The selected game's .walker file was not opened. The other game's save was not used.");
+    resultReturn = UI_VERSION_SELECT;
+    return 0;
+  }
+  ui.count = 1;
+  ui.cursor = ui.page = 0;
+  snprintf(paths[0], sizeof(paths[0]), "%s", selectedPath);
+  statuses[0] = 1;
+  opened = 0;
+  ui.phoneLocked = 0;
+  ui.saveError = 0;
+  dirty = 0;
+  diskCrc = walkerCrc(ee, sizeof(ee));
+  ui.loaded = 1;
+  ui.ee = ee;
+  snprintf(ui.filename, sizeof(ui.filename), "%s", nameOf(selectedPath));
+  ui.screen = UI_HOME;
+  ui.selection = 0;
+  memcpy(scratch, ee, sizeof(ee));
+  walkerResume(ee, now(), ui.secondsPerStep);
+  dirty = memcmp(scratch, ee, sizeof(ee)) != 0;
+  lastAdvance = now();
+  rebaseSensor();
+  refresh();
+  notify(!ui.info.hasPokemon ? "No partner. Steps still count; send one from HGSS."
+                             : "Pokéwalker save loaded.");
+  return 1;
 }
 
 static void scanBegin(void) {
@@ -729,7 +826,6 @@ static void homeAction(void) {
       result("Send a Pokémon first.", "Start a stroll from HeartGold or SoulSilver.");
       break;
     }
-    consoleAudioMenuSelect();
     memset(classic, 0, sizeof(classic));
     classic[19] = 2;
     classic[20] = 1;
@@ -740,7 +836,6 @@ static void homeAction(void) {
       notify("Audio unavailable. Check /3ds/dspfirm.cdc.");
     break;
   case 1:
-    consoleAudioMenuSelect();
     ui.screen = UI_SETTINGS;
     ui.selection = 0;
     break;
@@ -943,22 +1038,31 @@ static int backupInput(u32 down) {
   return 1;
 }
 static void input(u32 down) {
-  /* The bottom strip is a pair of real controls: left = activate/touch,
-     right = Back/Cancel. Convert only taps inside those button hitboxes. */
-  if ((down & KEY_TOUCH) && ui.screen != UI_DISCARD_WALKER && !ui.saveError &&
-      ui.screen != UI_COURSE_CONFIRM && ui.screen != UI_RESULT &&
-      !(ui.screen == UI_CLASSIC && ui.classicPixels)) {
-    touchPosition p;
-    hidTouchRead(&p);
-    if (p.py >= 198 && p.py < 240) {
-      down &= ~KEY_TOUCH;
-      if (p.px >= 0 && p.px < 140) down |= KEY_A;
-      else if (p.px >= 180 && p.px < 320) down |= KEY_B;
-    }
-  }
   if (ui.screen == UI_WELCOME) {
-    if (down & KEY_A) scanBegin();
+    if (down & KEY_A) { ui.screen = UI_VERSION_SELECT; ui.selection = 0; }
     else if (down & KEY_START) requestExit();
+    return;
+  }
+  if (ui.screen == UI_VERSION_SELECT) {
+    /* Play only when a real bottom-screen option is activated. */
+    if (down & KEY_A) consoleAudioPlayMenuSelect();
+    if (down & (KEY_UP | KEY_LEFT)) ui.selection = ui.selection > 0 ? ui.selection - 1 : 3;
+    if (down & (KEY_DOWN | KEY_RIGHT)) ui.selection = (ui.selection + 1) % 4;
+    if (ui.selection < 2) ui.versionChoice = ui.selection;
+    if (down & KEY_TOUCH) {
+      touchPosition p; hidTouchRead(&p);
+      if (p.py >= 58 && p.py < 102) { ui.selection = 0; ui.versionChoice = 0; down |= KEY_A; }
+      else if (p.py >= 106 && p.py < 150) { ui.selection = 1; ui.versionChoice = 1; down |= KEY_A; }
+      else if (p.py >= 177 && p.py < 207 && p.px >= 85 && p.px < 158) { ui.selection = 2; down |= KEY_A; }
+      else if (p.py >= 177 && p.py < 207 && p.px >= 160 && p.px < 238) { ui.selection = 3; down |= KEY_A; }
+    }
+    if (down & KEY_B) { quit = 1; return; }
+    if (down & KEY_A) {
+      if (ui.selection == 0) selectHgssWalker(0);
+      else if (ui.selection == 1) selectHgssWalker(1);
+      else if (ui.selection == 2) selectHgssWalker(ui.versionChoice == 1);
+      else if (ui.selection == 3) quit = 1;
+    }
     return;
   }
   if (ui.saving)
@@ -968,21 +1072,17 @@ static void input(u32 down) {
     syncStop();ui.phoneCursor=0;ui.screen=UI_PHONE_TARGET;return;
   }
   if(ui.screen==UI_PHONE_TARGET || ui.screen==UI_PHONE_RECEIVE_CONFIRM || ui.screen==UI_COURSE_CONFIRM){
-    if(down&KEY_B){
-      ui.screen = ui.screen == UI_COURSE_CONFIRM ? UI_SETTINGS :
-                  ui.screen == UI_PHONE_TARGET ? UI_LIST : UI_PHONE_TARGET;
-      return;
-    }
+    if(down&KEY_B){ui.screen=ui.screen==UI_PHONE_TARGET?UI_LIST:UI_PHONE_TARGET;return;}
     if(ui.screen==UI_PHONE_TARGET){
       if((down&KEY_UP)&&ui.phoneCursor>0)ui.phoneCursor--;
       if((down&KEY_DOWN)&&ui.phoneCursor+1<ui.phoneCount)ui.phoneCursor++;
-      if(down&KEY_A){ consoleAudioMenuSelect(); ui.screen=UI_PHONE_RECEIVE_CONFIRM; }
+      if(down&KEY_A){consoleAudioPlayMenuSelect();ui.screen=UI_PHONE_RECEIVE_CONFIRM;}
       if(down&KEY_X)ui.screen=UI_COURSE_CONFIRM;
       return;
     }
     if(ui.screen==UI_COURSE_CONFIRM){
       if(down&KEY_A){
-        consoleAudioMenuSelect();
+        consoleAudioPlayMenuSelect();
         char message[192];int ok=hgssUnlockCourseFile(phoneTargets[ui.phoneCursor],replaceForLease,message,sizeof(message));
         result(ok?"Courses ready":"Course unlock stopped",message);resultReturn=UI_LIST;
       }
@@ -1008,7 +1108,6 @@ static void input(u32 down) {
   if(ui.screen==UI_REWARD_SETTINGS){
     if(down & KEY_B){ui.screen=UI_SETTINGS;return;}
     if(down & (KEY_A|KEY_X)){
-      consoleAudioMenuSelect();
       ui.expandedItems=(down&KEY_A)!=0;
       configDirty=1;
       notify(ui.expandedItems?"Expanded Dowsing enabled.":"Original rewards enabled.");
@@ -1115,16 +1214,17 @@ static void input(u32 down) {
     openFolderPicker();
     return;
   }
+  /* START is the save-and-exit control only on the Pokéwalker Menu.
+   * The emulator/display and secondary pages must not trigger an exit. */
   if (down & KEY_START) {
-    requestExit();
+    if (ui.screen == UI_HOME)
+      requestExit();
     return;
   }
   if (ui.screen == UI_DISCARD_WALKER) {
-    if (down & KEY_A) {
-      consoleAudioMenuSelect();
+    if (down & KEY_A)
       closeWalker();
-    } else if (down & KEY_B) {
-      consoleAudioMenuSelect();
+    else if (down & KEY_B) {
       ui.screen = UI_HOME;
       message("");
     }
@@ -1158,9 +1258,8 @@ static void input(u32 down) {
     ui.page = ui.cursor / 7 * 7;
     if (old != ui.cursor)
       load(ui.cursor);
-    if (down & KEY_A) {
-      if (ui.count && ui.cursor < ui.count) { consoleAudioMenuSelect(); openWalker(); }
-    }
+    if (down & KEY_A)
+      openWalker();
     return;
   }
   if (ui.screen == UI_RESULT) {
@@ -1174,7 +1273,7 @@ static void input(u32 down) {
     }
     return;
   }
-  if (down & KEY_B) {
+  if ((down & KEY_B) && ui.screen != UI_HOME) {
     back();
     return;
   }
@@ -1191,50 +1290,65 @@ static void input(u32 down) {
     return;
   }
   if (ui.screen == UI_HOME) {
-    if ((down & (KEY_LEFT | KEY_UP)) && ui.selection > 0) ui.selection--;
-    if ((down & (KEY_RIGHT | KEY_DOWN)) && ui.selection < 1) ui.selection++;
+    /* This menu has one actionable frame. B is intentionally ignored. */
+    ui.selection = 0;
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.py >= 64 && p.py < 181) {
-        ui.selection = (p.py - 64) / 65;
-        if (ui.selection > 1) ui.selection = 1;
+      if (p.px >= 40 && p.px < 280 && p.py >= 92 && p.py < 140)
         down |= KEY_A;
-      }
     }
-    if (down & KEY_A) homeAction();
+    if (down & KEY_A) { consoleAudioPlayMenuSelect(); homeAction(); }
   } else if (ui.screen == UI_SETTINGS) {
+    if (down & KEY_SELECT) {
+      ui.screen = UI_REWARD_SETTINGS;
+      return;
+    }
+
     if (down & KEY_X) {
       openBackups();
       return;
     }
 
+    if (down & KEY_TOUCH) {
+      touchPosition touch;
+      hidTouchRead(&touch);
+
+      if (touch.py >= 198 && touch.py < 219) {
+        openBackups();
+        return;
+      }
+    }
+
     if ((down & KEY_UP) && ui.selection > 0)
       ui.selection--;
-    if ((down & KEY_DOWN) && ui.selection < 1)
+
+    if ((down & KEY_DOWN) && ui.selection < 2)
       ui.selection++;
 
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.py >= 58 && p.py < 168) {
-        int selected = (p.py - 58) / 62;
-        if (selected < 2) {
+
+      if (p.py >= 40 && p.py < 157) {
+        int selected = (p.py - 40) / 39;
+        if (selected < 3) {
           ui.selection = selected;
           down |= KEY_A;
         }
       }
     }
 
+    if (down & KEY_A) consoleAudioPlayMenuSelect();
     if (ui.selection == 0 && (down & KEY_A)) {
+      startPhoneSync();
+    } else if (ui.selection == 1 && (down & KEY_A)) {
       if (!ui.phoneCount) {
         notify("No HGSS ROM found under /roms. Add the game save and rescan.");
       } else {
-        consoleAudioMenuSelect();
-        syncStop(); ui.phoneCursor = 0; ui.screen = UI_COURSE_CONFIRM;
+        syncStop(); ui.phoneCursor = 0; ui.screen = UI_PHONE_TARGET;
       }
-    } else if (ui.selection == 1 && (down & KEY_A)) {
-      consoleAudioMenuSelect();
+    } else if (ui.selection == 2 && (down & KEY_A)) {
       ui.screen = UI_REWARD_SETTINGS;
     }
   }
@@ -1257,7 +1371,8 @@ int main(void) {
   configLoad();
   leaseSetReplace(replaceForLease);
   hidSetRepeatParameters(20, 6);
-  scanBegin();
+  ui.screen = UI_VERSION_SELECT;
+  ui.selection = ui.versionChoice = 0;
 #ifdef __NDS__
   if (!ndsStorageReady())
     result(

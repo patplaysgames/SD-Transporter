@@ -3,8 +3,8 @@
 #include "../../shared/walkerclassic.h"
 #include <3ds.h>
 #include "pokewalker_bgm_bin.h"
+#include "menu_select_wav.h"
 #include <string.h>
-#include "menu_select_pcm.h"
 
 enum { SAMPLE_RATE = 22050, SAMPLE_LIMIT = 220500 };
 static enum { SILENT, NDSP, CSND } backend;
@@ -15,8 +15,8 @@ static int csndChannel;
 static bool csndPlaying;
 static int16_t *bgmPcm;
 static ndspWaveBuf bgmWave;
-static int16_t *menuPcm;
-static ndspWaveBuf menuWave;
+static int16_t *selectPcm;
+static ndspWaveBuf selectWave;
 
 bool consoleAudioInit(void) {
     pcm[0] = linearAlloc(SAMPLE_LIMIT * sizeof(**pcm));
@@ -30,8 +30,13 @@ bool consoleAudioInit(void) {
             ndspChnSetInterp(2, NDSP_INTERP_LINEAR);
             ndspChnSetRate(2, 44100.0f);
             ndspChnSetFormat(2, NDSP_FORMAT_MONO_PCM16);
-            float menuMix[12] = {0.75f, 0.75f};
-            ndspChnSetMix(2, menuMix);
+            float selectMix[12] = {0.45f, 0.45f};
+            ndspChnSetMix(2, selectMix);
+            selectPcm = linearAlloc(sizeof(menu_select_pcm));
+            if (selectPcm) {
+                memcpy(selectPcm, menu_select_pcm, sizeof(menu_select_pcm));
+                DSP_FlushDataCache(selectPcm, sizeof(menu_select_pcm));
+            }
             return true;
         }
         /* Installed CIA builds can use CSND when no DSP component is present. */
@@ -98,27 +103,17 @@ void consoleAudioBgmStart(void) {
     ndspChnWaveBufAdd(1, &bgmWave);
 }
 
-void consoleAudioMenuSelect(void) {
-    if (backend != NDSP && backend != CSND) return;
-    if (!menuPcm) {
-        size_t bytes = sizeof(menuSelectPcm);
-        menuPcm = linearAlloc(bytes);
-        if (!menuPcm) return;
-        memcpy(menuPcm, menuSelectPcm, bytes);
-        if (backend == NDSP) DSP_FlushDataCache(menuPcm, bytes);
-        else GSPGPU_FlushDataCache(menuPcm, bytes);
-    }
-    if (backend == NDSP) {
-        ndspChnWaveBufClear(2);
-        menuWave = (ndspWaveBuf){.data_pcm16 = menuPcm, .nsamples = MENU_SELECT_PCM_SAMPLES};
-        ndspChnWaveBufAdd(2, &menuWave);
-    } else {
-        if (csndPlaying) consoleAudioStop();
-        csndPlaying = csndPlaySound(csndChannel, SOUND_FORMAT_16BIT | SOUND_ONE_SHOT,
-                                    44100, .75f, 0, menuPcm, menuPcm,
-                                    sizeof(menuSelectPcm)) == 0;
-        csndExecCmds(true);
-    }
+
+void consoleAudioPlayMenuSelect(void) {
+    if (backend != NDSP || !selectPcm)
+        return;
+    ndspChnWaveBufClear(2);
+    selectWave = (ndspWaveBuf){
+        .data_pcm16 = selectPcm,
+        .nsamples = MENU_SELECT_PCM_SAMPLES,
+        .looping = false
+    };
+    ndspChnWaveBufAdd(2, &selectWave);
 }
 
 void consoleAudioPlay(const uint8_t *eeprom, int request, int volume) {
@@ -156,6 +151,7 @@ void consoleAudioPlay(const uint8_t *eeprom, int request, int volume) {
 void consoleAudioExit(void) {
     consoleAudioStop();
     consoleAudioBgmStop();
+    if (backend == NDSP) ndspChnWaveBufClear(2);
 
     if (backend == NDSP)
         ndspExit();
@@ -170,12 +166,13 @@ void consoleAudioExit(void) {
         pcm[i] = NULL;
     }
 
+    if (selectPcm) {
+        linearFree(selectPcm);
+        selectPcm = NULL;
+    }
+
     if (bgmPcm) {
         linearFree(bgmPcm);
         bgmPcm = NULL;
-    }
-    if (menuPcm) {
-        linearFree(menuPcm);
-        menuPcm = NULL;
     }
 }

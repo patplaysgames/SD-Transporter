@@ -3,6 +3,7 @@
 #include "walkerfile.h"
 enum {
     UI_WELCOME,
+    UI_VERSION_SELECT,
     UI_SCAN,
     UI_LIST,
     UI_FOLDER_PICKER,
@@ -23,7 +24,7 @@ enum {
     UI_BACKUPS, UI_BACKUP_DELETE, UI_DELETE_ACTIVE, UI_RECOVER_SAVE, UI_RESTORE_BACKUP, UI_REWARD_SETTINGS, UI_PHONE_TARGET, UI_PHONE_RECEIVE_CONFIRM, UI_COURSE_CONFIRM
 };
 typedef struct {
-    int screen, cursor, count, page, selection, selectedPatch, activePatch, attempts, round, rounds;
+    int screen, cursor, count, page, selection, versionChoice, selectedPatch, activePatch, attempts, round, rounds;
     int validation, done, total, dirs, files, scanLimited, saveError, loaded, replaceKind;
     unsigned secondsPerStep, frame, now, pending, itemChoice, pendingEncounter;
     int discardPrompt, saveChoice, walkingEnabled, sensorEnabled, sensorAvailable, phoneLocked;
