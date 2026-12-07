@@ -283,18 +283,19 @@ static void pokemonCard(const UIState *s, float x, float y, float w, float h) {
     /* Transparent presentation: no white panel or dark outline behind Pokémon. */
     if (s->info.hasPokemon) {
         C2D_Image sprite = pokemonImage(s->info.species);
-        float spriteScale = 1.05f, platformScale = .92f;
+        float spriteScale = 1.18f, platformScale = 1.10f;
         float platformW = 150.0f * platformScale;
         float platformH = 50.0f * platformScale;
         float platformX = x + (w - platformW) / 2.0f;
-        float platformY = y + h - platformH - 26.0f;
+        float platformY = y + h - platformH - 22.0f;
         if (grassPlatform)
             C2D_DrawImageAt(C2D_SpriteSheetGetImage(grassPlatform, 0),
                             platformX, platformY, 0, NULL, platformScale, platformScale);
         if (sprite.tex) {
             float spriteW = 96.0f * spriteScale;
             float spriteX = x + (w - spriteW) / 2.0f;
-            float spriteY = platformY - 82.0f * spriteScale;
+            /* Lower the sprite into the platform so its feet visibly rest on the grass. */
+            float spriteY = platformY - 77.0f * spriteScale;
             C2D_DrawImageAt(sprite, spriteX, spriteY, 0, NULL, spriteScale, spriteScale);
         }
         centeredLabel(x + w / 2.0f, y + h - 23, .70f, INK,
@@ -329,7 +330,7 @@ static void infoTop(const UIState *s) {
           110);
     fmt(325, 180, .3f, TEAL, 52, "%u/20", toward);
     bar(214, 197, 164, 7, frac, TEAL);
-    label(24, 217, .34f, INK, s->info.route[0] ? s->info.route : "YOUR NEXT ADVENTURE", 260);
+    /* Selected route is presented in the top header, not at the bottom edge. */
 }
 /* Transient notices do not share storage with game prompts or result titles. */
 void uiNotify(UIState *s, const char *text, uint64_t now) {
@@ -428,8 +429,15 @@ void uiTop(const UIState *s) {
         }
     }
     if (s->screen != UI_HOME && s->screen != UI_SETTINGS && s->screen != UI_WELCOME) {
-        centeredLabel(200, 10, .90f, INK, "3DS Pokéwalker", 360);
-        rect(24, 43, 352, 1, RGB(137, 111, 105));
+        centeredLabel(200, 8, .82f, INK, "3DS Pokéwalker", 360);
+        if (s->screen == UI_HOME || s->screen == UI_CLASSIC ||
+            s->screen == UI_RADAR || s->screen == UI_DOWSE ||
+            s->screen == UI_BATTLE || s->screen == UI_PACK ||
+            s->screen == UI_CARD) {
+            if (s->info.route[0])
+                centeredLabel(200, 29, .43f, TEAL, s->info.route, 350);
+        }
+        rect(24, 49, 352, 1, RGB(137, 111, 105));
     }
     if (s->screen == UI_WELCOME) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(welcomeMessage, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
@@ -503,10 +511,8 @@ void uiBottom(const UIState *s) {
     bottomText = 1;
     background(320, s->frame);
     if (s->screen == UI_WELCOME) {
-        centeredLabel(160, 66, 1.02f, INK, "Welcome, Trainer!", 300);
-        centeredLabel(160, 112, .72f, TEAL,
-                      "Press A to navigate your Pokéwalker companion.", 300);
-        centeredLabel(160, 218, .68f, INK, "A - Begin   START - Exit", 300);
+        centeredLabel(160, 92, .72f, INK, "SELECT YOUR POKÉWALKER", 300);
+        centeredLabel(160, 218, .60f, INK, "Scanning for walker files...", 300);
         return;
     }
     if (s->saving) {
@@ -594,15 +600,16 @@ void uiBottom(const UIState *s) {
                 break;
             float y = 43 + row * 24;
             int selected = index == s->cursor;
-            if (selected && selectionFrame) C2D_DrawImageAt(C2D_SpriteSheetGetImage(selectionFrame, 0), 12, y - 1, 0, NULL, 296 / 382.0f, 24 / 73.0f);
-            else roundbox(12, y, 296, 22, 5, PANEL);
+            roundbox(10, y - 1, 300, 24, 5,
+                     selected ? RGB(255, 255, 255) : RGBA(255, 255, 255, 220));
+            if (selected) rect(12, y, 296, 2, TEAL);
             const char *p = strrchr(s->paths[index], '/');
             p = p ? p + 1 : s->paths[index];
             char displayName[160];
             snprintf(displayName, sizeof(displayName), "%s", p);
             char *extension = strrchr(displayName, '.');
             if (extension && !strcmp(extension, ".walker")) *extension = 0;
-            label(23, y + 2, .68f, INK, displayName, s->statuses[index] >= 2 ? 205 : 250);
+            label(22, y + 2, .76f, INK, displayName, s->statuses[index] >= 2 ? 205 : 250);
             if (s->statuses[index] >= 2)
                 label(239, y + 3, .55f, GOLD, s->statuses[index] == 3 ? "Phone" : "Empty", 60);
             else
@@ -610,24 +617,32 @@ void uiBottom(const UIState *s) {
         }
         if (s->scanLimited)
             label(16, 212, .55f, GOLD, "Search limit reached", 288);
-        centeredLabel(160, 220, .62f, INK, "D-pad / Touch - Navigate   A - Select   B - Back", 306);
+        centeredLabel(150, 220, .58f, INK, "D-pad / Touch - Navigate   A - Select   B - Back", 294);
         return;
     }
     if(s->screen==UI_COURSE_CONFIRM){
-        label(17,12,.6f,INK,"Special/event courses",290);
-        paragraph(20,45,.5f,INK,"Activate special/event courses supported by this HGSS save's language. Normal watt unlocks stay unchanged. The game save is verified and backed up first.",280,6,20);
-        paragraph(20,168,.42f,GOLD,s->phonePaths[s->phoneCursor],280,2,17);label(17,220,.5f,INK,"A - Activate   B - Cancel",290);return;
+        centeredLabel(160, 9, .72f, INK, "SPECIAL/EVENT COURSES", 300);
+        rect(24, 37, 272, 2, INK);
+        roundbox(12, 51, 296, 142, 8, RGB(255, 255, 255));
+        paragraph(24, 64, .55f, INK,
+                  "Activate special/event courses supported by this HGSS save's language. Normal Watt unlocks stay unchanged. The game save is verified and backed up first.",
+                  272, 6, 21);
+        centeredLabel(150, 220, .58f, INK, "A - Activate   B - Cancel", 286);
+        return;
     }
     if(s->screen==UI_PHONE_TARGET || s->screen==UI_PHONE_RECEIVE_CONFIRM){
-        label(17,12,.6f,INK,s->screen==UI_PHONE_TARGET?"Return destination":"Receive phone copy?",290);
+        centeredLabel(150, 9, .68f, INK,
+                      s->screen==UI_PHONE_TARGET ? "SELECT POKÉWALKER COMPANION" : "RECEIVE PHONE COPY?", 292);
+        if (s->screen==UI_PHONE_TARGET) rect(20, 35, 280, 2, INK);
         if(s->screen==UI_PHONE_TARGET){
             for(int row=0;row<6;row++){int n=(s->phoneCursor/6)*6+row;if(n>=s->phoneCount)break;
-                const char *name=strrchr(s->phonePaths[n],'/');selectionBox(12,42+row*27,296,24,n==s->phoneCursor,5,PANEL);label(20,46+row*27,.45f,INK,name?name+1:s->phonePaths[n],280);
+                selectionBox(12,42+row*27,296,24,n==s->phoneCursor,5,RGB(255,255,255));
+                label(22,46+row*27,.60f,INK,"Pokéwalker companion",270);
             }
-            label(17,220,.5f,INK,"A - Phone   X - Courses   B - Cancel",290);
+            centeredLabel(150,220,.58f,INK,"A - Phone   X - Courses   B - Cancel",286);
         }else{
             paragraph(20,45,.5f,INK,"Use only if the console walker is missing. Receive the phone's current copy into this game's saves folder. Existing active walkers cannot be overwritten.",280,6,20);
-            paragraph(20,168,.42f,GOLD,s->phonePaths[s->phoneCursor],280,2,17);label(17,220,.48f,INK,"A - Receive phone   B - Cancel",290);
+            centeredLabel(150,220,.56f,INK,"A - Receive phone   B - Cancel",286);
         }return;
     }
     if(s->screen==UI_REWARD_SETTINGS) {
@@ -703,7 +718,9 @@ void uiBottom(const UIState *s) {
     if (s->screen == UI_HOME) {
         const char *labels[] = {"Navigate Pokéwalker", "Extras"};
         for (int i = 0; i < 2; i++)
-            tile(12,64+i*65,296,52,labels[i],"",i==s->selection,i==0?GOLD:TEAL);
+            roundbox(12,64+i*65,296,52,7,RGB(255,255,255));
+            if (i == s->selection) rect(15,67+i*65,3,46,TEAL);
+            centeredLabel(160,78+i*65,.78f,INK,labels[i],270);
         label(16, 198, .55f, s->saveError ? RED : TEAL,
               s->saveError ? "Save failed: Y retry, X discard" : s->toast, 288);
     } else if (s->screen == UI_PACK || s->screen == UI_REPLACE) {

@@ -1250,7 +1250,7 @@ int main(void) {
   configLoad();
   leaseSetReplace(replaceForLease);
   hidSetRepeatParameters(20, 6);
-  ui.screen = UI_WELCOME;
+  scanBegin();
 #ifdef __NDS__
   if (!ndsStorageReady())
     result(
