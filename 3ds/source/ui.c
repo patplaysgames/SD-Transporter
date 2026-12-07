@@ -717,10 +717,11 @@ void uiBottom(const UIState *s) {
     centeredLabel(160, 8, .82f, INK, heading, 300);
     if (s->screen == UI_HOME) {
         const char *labels[] = {"Navigate Pokéwalker", "Extras"};
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < 2; i++) {
             roundbox(12,64+i*65,296,52,7,RGB(255,255,255));
             if (i == s->selection) rect(15,67+i*65,3,46,TEAL);
             centeredLabel(160,78+i*65,.78f,INK,labels[i],270);
+        }
         label(16, 198, .55f, s->saveError ? RED : TEAL,
               s->saveError ? "Save failed: Y retry, X discard" : s->toast, 288);
     } else if (s->screen == UI_PACK || s->screen == UI_REPLACE) {
