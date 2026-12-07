@@ -32,7 +32,13 @@ jobs:
           wget -O makerom.zip \
             https://github.com/3DSGuy/Project_CTR/releases/download/makerom-v0.18.4/makerom-v0.18.4-ubuntu_x86_64.zip
           unzip makerom.zip -d /tmp/makerom
-          find /tmp/makerom -type f -name makerom -exec install -m 755 {} /usr/local/bin/makerom +
+
+          # Install makerom
+          install -m 755 /tmp/makerom/makerom /usr/local/bin/makerom
+
+          # Verify makerom
+          echo "===== VERIFY MAKEROM ====="
+          command -v makerom
           makerom -help || true
 
           # Install bannertool
