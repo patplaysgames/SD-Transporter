@@ -20,8 +20,9 @@ const char *uiLocal(const char *text) {
 static C3D_RenderTarget *targets[2];
 static C2D_SpriteSheet topBackground, bottomBackground, selectionFrame;
 static C2D_SpriteSheet welcomeMessage, noPokemonMessage, grassPlatform, pokemonFont;
-static C2D_SpriteSheet gen4Sheet;
+static C2D_SpriteSheet gen4Sheet, routeBackground;
 static int gen4SheetIndex = -1;
+static char routeBackgroundName[64];
 static C2D_TextBuf textbuf, measurebuf;
 static C2D_SpriteSheet walkerShell;
 static const uint8_t walkerShellTexture[] __attribute__((aligned(4))) = {
@@ -134,7 +135,7 @@ static unsigned previousGlyph(const char *str, unsigned length) {
 }
 static void label(float x, float y, float scale, uint32_t c, const char *str, float maxwidth) {
     char fitted[512];
-    float minimum = bottomText ? .55f : .5f;
+    float minimum = bottomText ? .66f : .62f;
     if (scale < minimum) scale = minimum;
     snprintf(fitted, sizeof(fitted), "%s", str ? str : "");
     unsigned length = (unsigned)strlen(fitted);
@@ -165,11 +166,17 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
         q += bytes;
     }
 }
+static void centeredLabel(float centerX, float y, float scale, uint32_t color,
+                          const char *text, float maxwidth) {
+    float width = textWidth(text ? text : "", scale);
+    if (width > maxwidth) width = maxwidth;
+    label(centerX - width / 2.0f, y, scale, color, text, maxwidth);
+}
 static void paragraph(float x, float y, float scale, uint32_t color, const char *text, float width,
                       unsigned lines, float spacing) {
     char line[512];
-    if (bottomText && scale < .55f)
-        scale = .55f;
+    if (bottomText && scale < .66f)
+        scale = .66f;
     while (*text == ' ')
         text++;
     for (unsigned row = 0; row < lines && *text; row++) {
@@ -263,6 +270,7 @@ static C2D_Image pokemonImage(unsigned dex) {
     int sheetIndex = (int)((dex - 1) / 64);
     if (sheetIndex != gen4SheetIndex) {
         if (gen4Sheet) C2D_SpriteSheetFree(gen4Sheet);
+    if (routeBackground) C2D_SpriteSheetFree(routeBackground);
         char path[64];
         snprintf(path, sizeof(path), "romfs:/gfx/gen4_%02d.t3x", sheetIndex);
         gen4Sheet = C2D_SpriteSheetLoad(path);
@@ -272,24 +280,28 @@ static C2D_Image pokemonImage(unsigned dex) {
     return C2D_SpriteSheetGetImage(gen4Sheet, (dex - 1) % 64);
 }
 static void pokemonCard(const UIState *s, float x, float y, float w, float h) {
-    // Dark HGSS-style outline with a translucent white interior.
-    rect(x, y, w, h, RGB(26, 27, 31));
-    roundbox(x + 2, y + 2, w - 4, h - 4, 5, RGBA(255, 255, 255, 205));
+    /* Transparent presentation: no white panel or dark outline behind Pokémon. */
     if (s->info.hasPokemon) {
         C2D_Image sprite = pokemonImage(s->info.species);
+        float spriteScale = 1.05f, platformScale = .92f;
+        float platformW = 150.0f * platformScale;
+        float platformH = 50.0f * platformScale;
+        float platformX = x + (w - platformW) / 2.0f;
+        float platformY = y + h - platformH - 26.0f;
+        if (grassPlatform)
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(grassPlatform, 0),
+                            platformX, platformY, 0, NULL, platformScale, platformScale);
         if (sprite.tex) {
-            float scale = .82f;
-            float sx = x + (w - 96 * scale) / 2;
-            float sy = y + 5;
-            if (grassPlatform)
-                C2D_DrawImageAt(C2D_SpriteSheetGetImage(grassPlatform, 0), x + (w - 105) / 2, y + h - 66, 0, NULL, .70f, .70f);
-            C2D_DrawImageAt(sprite, sx, sy, 0, NULL, scale, scale);
+            float spriteW = 96.0f * spriteScale;
+            float spriteX = x + (w - spriteW) / 2.0f;
+            float spriteY = platformY - 82.0f * spriteScale;
+            C2D_DrawImageAt(sprite, spriteX, spriteY, 0, NULL, spriteScale, spriteScale);
         }
-        const char *name = speciesName(s->info.species);
-        float nw = textWidth(name, .58f);
-        label(x + (w - nw) / 2, y + h - 23, .58f, INK, name, w - 12);
+        centeredLabel(x + w / 2.0f, y + h - 23, .70f, INK,
+                      speciesName(s->info.species), w - 8);
     } else {
-        label(x + 10, y + h / 2 - 8, .55f, INK, "No Pokemon transferred", w - 20);
+        centeredLabel(x + w / 2.0f, y + h / 2.0f - 8, .65f, INK,
+                      "No Pokémon transferred", w - 12);
     }
 }
 static void device(const UIState *s) {
@@ -298,14 +310,14 @@ static void device(const UIState *s) {
 static void infoTop(const UIState *s) {
     pokemonCard(s, 24, 45, 166, 166);
     roundbox(212, 57, 168, 55, 10, PANEL);
-    label(225, 63, .32f, MUTED, "STROLL STEPS", 142);
-    fmt(225, 82, .8f, INK, 140, "%lu", (unsigned long)(s->info.strollSteps + s->pending));
+    label(225, 61, .48f, MUTED, "STROLL STEPS", 142);
+    fmt(225, 81, .95f, INK, 140, "%lu", (unsigned long)(s->info.strollSteps + s->pending));
     roundbox(212, 120, 79, 53, 9, PANEL);
-    label(223, 128, .3f, MUTED, "WATTS", 60);
-    fmt(223, 146, .65f, GOLD, 60, "%u", s->info.watts);
+    label(223, 125, .43f, MUTED, "WATTS", 60);
+    fmt(223, 144, .78f, GOLD, 60, "%u", s->info.watts);
     roundbox(299, 120, 81, 53, 9, PANEL);
-    label(310, 128, .3f, MUTED, "TODAY", 60);
-    fmt(310, 146, .53f, TEAL, 61, "%lu", (unsigned long)(s->info.todaySteps + s->pending));
+    label(310, 125, .43f, MUTED, "TODAY", 60);
+    fmt(310, 144, .68f, TEAL, 61, "%lu", (unsigned long)(s->info.todaySteps + s->pending));
     unsigned toward = (s->info.stepsThisWatt + s->pending) % 20;
     float frac = (float)toward / 20;
     if (s->secondsPerStep && s->now >= s->info.lastCredited)
@@ -391,8 +403,32 @@ void uiTop(const UIState *s) {
     language = s->language;
     bottomText = 0;
     background(400, s->frame);
+    if (s->screen == UI_CLASSIC && s->loaded && s->info.route[0]) {
+        const char *route = s->info.route;
+        const char *asset = NULL;
+        if (strstr(route, "Forest") || strstr(route, "forest")) asset = "POST_08_Big_Forest";
+        else if (strstr(route, "Beach") || strstr(route, "beach")) asset = "POST_02_Warm_Beach";
+        else if (strstr(route, "Cave") || strstr(route, "cave")) asset = "POST_12_Quiet_Cave";
+        else if (strstr(route, "Mountain") || strstr(route, "mountain")) asset = "POST_07_Icy_Mountain_Rd";
+        else if (strstr(route, "Volcano") || strstr(route, "volcano")) asset = "POST_03_Volcano_Path";
+        else if (strstr(route, "Lake") || strstr(route, "lake")) asset = "POST_09_White_Lake";
+        else if (strstr(route, "Resort") || strstr(route, "resort")) asset = "POST_11_Resort";
+        if (asset) {
+            char path[96];
+            snprintf(path, sizeof(path), "romfs:/gfx/%s.t3x", asset);
+            if (strcmp(routeBackgroundName, asset) != 0) {
+                if (routeBackground) C2D_SpriteSheetFree(routeBackground);
+                routeBackground = C2D_SpriteSheetLoad(path);
+                snprintf(routeBackgroundName, sizeof(routeBackgroundName), "%s",
+                         routeBackground ? asset : "");
+            }
+            if (routeBackground)
+                C2D_DrawImageAt(C2D_SpriteSheetGetImage(routeBackground, 0),
+                                0, 0, 0, NULL, 1.0f, 1.0f);
+        }
+    }
     if (s->screen != UI_HOME && s->screen != UI_SETTINGS && s->screen != UI_WELCOME) {
-        label(115, 12, .7f, INK, "3DS Pokéwalker", 170);
+        centeredLabel(200, 10, .90f, INK, "3DS Pokéwalker", 360);
         rect(24, 43, 352, 1, RGB(137, 111, 105));
     }
     if (s->screen == UI_WELCOME) {
@@ -459,7 +495,7 @@ static void tile(float x, float y, float w, float h, const char *a, const char *
     else
         roundbox(x, y, w, h, 9, PANEL);
     if (!chosen) rect(x + 7, y + 7, 4, h - 14, accent);
-    label(x + 19, y + 5, .55f, INK, a, w - 25);
+    centeredLabel(x + w / 2, y + 10, .78f, INK, a, w - 24);
     label(x + 19, y + 25, .55f, INK, b, w - 25);
 }
 void uiBottom(const UIState *s) {
@@ -467,10 +503,10 @@ void uiBottom(const UIState *s) {
     bottomText = 1;
     background(320, s->frame);
     if (s->screen == UI_WELCOME) {
-        label(17, 12, .68f, INK, "Welcome, Trainer!", 286);
-        roundbox(12, 48, 296, 145, 10, RGB(250, 246, 236));
-        paragraph(25, 65, .56f, INK, "Your Pokéwalker adventure begins here! Walk with your Pokémon, collect Watts, and discover new routes.", 270, 5, 21);
-        label(17, 218, .55f, TEAL, "A - Begin   START - Exit", 286);
+        centeredLabel(160, 66, 1.02f, INK, "Welcome, Trainer!", 300);
+        centeredLabel(160, 112, .72f, TEAL,
+                      "Press A to navigate your Pokéwalker companion.", 300);
+        centeredLabel(160, 218, .68f, INK, "A - Begin   START - Exit", 300);
         return;
     }
     if (s->saving) {
@@ -546,7 +582,7 @@ void uiBottom(const UIState *s) {
         return;
     }
     if (s->screen == UI_LIST) {
-        label(17, 12, .55f, INK, "Select your Pokéwalker companion!", 290);
+        centeredLabel(160, 8, .78f, INK, "SELECT YOUR POKÉWALKER COMPANION", 300);
         fmt(232, 17, .55f, TEAL, 75, "%d", s->count);
         if (!s->count) {
             label(20, 58, .43f, INK, "No .walker files yet", 280);
@@ -566,7 +602,7 @@ void uiBottom(const UIState *s) {
             snprintf(displayName, sizeof(displayName), "%s", p);
             char *extension = strrchr(displayName, '.');
             if (extension && !strcmp(extension, ".walker")) *extension = 0;
-            label(23, y + 3, .55f, INK, displayName, s->statuses[index] >= 2 ? 205 : 250);
+            label(23, y + 2, .68f, INK, displayName, s->statuses[index] >= 2 ? 205 : 250);
             if (s->statuses[index] >= 2)
                 label(239, y + 3, .55f, GOLD, s->statuses[index] == 3 ? "Phone" : "Empty", 60);
             else
@@ -574,7 +610,7 @@ void uiBottom(const UIState *s) {
         }
         if (s->scanLimited)
             label(16, 212, .55f, GOLD, "Search limit reached", 288);
-        label(16, 223, .55f, INK, "D-pad / Touch - Navigate   A - Select   B - Back", 288);
+        centeredLabel(160, 220, .62f, INK, "D-pad / Touch - Navigate   A - Select   B - Back", 306);
         return;
     }
     if(s->screen==UI_COURSE_CONFIRM){
@@ -663,7 +699,7 @@ void uiBottom(const UIState *s) {
                           : s->screen == UI_CARD     ? "Trainer card"
                           : s->screen == UI_SETTINGS ? "Extras"
                                                      : "Adventure journal";
-    label(17, 12, .52f, INK, heading, 290);
+    centeredLabel(160, 8, .82f, INK, heading, 300);
     if (s->screen == UI_HOME) {
         const char *labels[] = {"Navigate Pokéwalker", "Extras"};
         for (int i = 0; i < 2; i++)
@@ -719,9 +755,9 @@ for (int n = 0; n < 3; n++) {
     }
     if (s->screen != UI_RESULT && s->screen != UI_DISCARD_WALKER) {
         if (s->screen == UI_HOME)
-            label(54, 222, .55f, INK, "START - Save and Exit   B - Back", 250);
+            centeredLabel(160, 218, .64f, INK, "START - Save and Exit   B - Back", 306);
         else
-            label(17, 222, .55f, INK,
+            centeredLabel(160, 218, .62f, INK,
                   s->saveError ? "Y - Retry Save   ·   Keep App Open"
                                : "D-pad / Touch - Navigate   A - Select   B - Back",
                   287);
