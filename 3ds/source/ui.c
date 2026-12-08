@@ -349,9 +349,10 @@ static void infoTop(const UIState *s) {
     if (s->info.hasPokemon) {
         C2D_Image sprite = pokemonImage(s->info.species);
         if (sprite.tex) {
-            float scale = 0.78f;
+            /* A slightly larger sprite, centered and kept inside the portrait frame. */
+            float scale = 0.90f;
             float sw = 96.0f * scale;
-            C2D_DrawImageAt(sprite, 20 + (96.0f - sw) / 2.0f, 75, 0, NULL, scale, scale);
+            C2D_DrawImageAt(sprite, 20 + (96.0f - sw) / 2.0f, 66, 0, NULL, scale, scale);
         }
     }
 
@@ -568,7 +569,11 @@ void uiTop(const UIState *s) {
         rect(24, 49, 352, 1, RGB(137, 111, 105));
     }
     if (s->screen == UI_WELCOME || s->screen == UI_VERSION_SELECT) {
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwWelcomeTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+        if (s->screen == UI_VERSION_SELECT &&
+            !s->gameAvailable[0] && !s->gameAvailable[1])
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwNoPokemonTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+        else
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwWelcomeTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
         return;
     }
     if (s->screen == UI_SCAN) {
@@ -646,11 +651,23 @@ void uiBottom(const UIState *s) {
     }
     if (s->screen == UI_VERSION_SELECT) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwVersionSelect, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
-        /* The red selection outline is static and only covers real controls. */
-        {
-            float y = s->selection == 0 ? 72.0f : 136.0f;
-            rect(51, y, 218, 2, RED); rect(51, y + 58, 218, 2, RED);
-            rect(51, y, 2, 60, RED); rect(267, y, 2, 60, RED);
+        /* Dim only the unavailable game button artwork; leave the surrounding UI intact. */
+        for (int game = 0; game < 2; game++) {
+            if (!s->gameAvailable[game]) {
+                float y = game == 0 ? 72.0f : 136.0f;
+                rect(50, y, 220, 60, RGBA(0, 0, 0, 125));
+            }
+        }
+        /* Focus border tracks the actual button bounds and is omitted for disabled choices. */
+        if (s->gameAvailable[s->selection]) {
+            float y = s->selection == 0 ? 71.0f : 135.0f;
+            rect(49, y, 222, 2, RED); rect(49, y + 61, 222, 2, RED);
+            rect(49, y, 2, 63, RED); rect(269, y, 2, 63, RED);
+        }
+        if (s->pressedControl >= 1 && s->pressedControl <= 2 &&
+            s->frame < s->pressUntilFrame) {
+            float y = s->pressedControl == 1 ? 72.0f : 136.0f;
+            rect(50, y, 220, 60, RGBA(0, 0, 0, 95));
         }
         return;
     }
@@ -659,14 +676,19 @@ void uiBottom(const UIState *s) {
         return;
     }
     if (s->screen == UI_HOME) {
-        C2D_DrawImageAt(C2D_SpriteSheetGetImage(s->info.hasPokemon ? pwMenuBottom : pwNoPokemonBottom, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
-        /* Static red focus border around the actual Navigate Pokéwalker control. */
-        if (s->info.hasPokemon) {
-            rect(47, 53, 226, 2, RED);
-            rect(47, 122, 226, 2, RED);
-            rect(47, 53, 2, 71, RED);
-            rect(271, 53, 2, 71, RED);
+        if (!s->info.hasPokemon) {
+            /* Empty existing save: top shows transfer instructions; bottom is only bg_bottom. */
+            C2D_DrawImageAt(C2D_SpriteSheetGetImage(bottomBackground, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+            return;
         }
+        C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwMenuBottom, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+        /* Selection frame follows the visible Open Pokéwalker button artwork. */
+        rect(48, 87, 224, 2, RED);
+        rect(48, 150, 224, 2, RED);
+        rect(48, 87, 2, 65, RED);
+        rect(270, 87, 2, 65, RED);
+        if (s->pressedControl == 3 && s->frame < s->pressUntilFrame)
+            rect(50, 89, 220, 60, RGBA(0, 0, 0, 95));
         return;
     }
     if (s->saveError) {

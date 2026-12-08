@@ -424,6 +424,37 @@ static int dotEntry(const char *name) {
   return !strcmp(name, ".") || !strcmp(name, "..");
 }
 
+/* Availability probe for the game-selection screen. A game is available only
+ * when a matching HGSS ROM and its same-basename .walker file both exist. */
+static int hgssWalkerAvailable(int soulSilver) {
+  const char *romRoot = "sdmc:/roms/nds";
+  const char *saveRoot = "sdmc:/roms/nds/saves";
+  DIR *dir = opendir(romRoot);
+  if (!dir) return 0;
+  struct dirent *entry;
+  int found = 0;
+  while ((entry = readdir(dir)) != NULL) {
+    if (!ends(entry->d_name, ".nds")) continue;
+    char romPath[512];
+    if (!joinPath(romPath, sizeof(romPath), romRoot, entry->d_name)) continue;
+    FILE *rom = fopen(romPath, "rb");
+    if (!rom) continue;
+    unsigned char header[16];
+    int validHeader = fread(header, 1, sizeof(header), rom) == sizeof(header);
+    fclose(rom);
+    if (!validHeader || memcmp(header + 12, soulSilver ? "IPG" : "IPK", 3)) continue;
+    size_t stem = strlen(entry->d_name) - 4;
+    char saveName[512], savePath[512];
+    int n = snprintf(saveName, sizeof(saveName), "%.*s.walker", (int)stem, entry->d_name);
+    if (n < 0 || n >= (int)sizeof(saveName) ||
+        !joinPath(savePath, sizeof(savePath), saveRoot, saveName)) continue;
+    struct stat st;
+    if (!stat(savePath, &st) && S_ISREG(st.st_mode)) { found = 1; break; }
+  }
+  closedir(dir);
+  return found;
+}
+
 /* Resolve exactly one active walker from the selected HGSS ROM.  The ROM
  * header is authoritative for the game code; the save filename is derived
  * from that ROM's basename and is looked up only in /roms/nds/saves/. */
@@ -1044,33 +1075,35 @@ static void input(u32 down) {
     return;
   }
   if (ui.screen == UI_VERSION_SELECT) {
+    if (ui.pendingAction) return;
     int previous = ui.selection;
-    if (down & (KEY_UP | KEY_LEFT))
-      ui.selection = ui.selection == 0 ? 1 : 0;
-    if (down & (KEY_DOWN | KEY_RIGHT))
-      ui.selection = ui.selection == 0 ? 1 : 0;
-    ui.versionChoice = ui.selection;
+    if (down & (KEY_UP | KEY_LEFT | KEY_DOWN | KEY_RIGHT)) {
+      int candidate = ui.selection == 0 ? 1 : 0;
+      if (ui.gameAvailable[candidate]) ui.selection = candidate;
+    }
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.px >= 52 && p.px < 268 && p.py >= 72 && p.py < 132) {
+      if (p.px >= 48 && p.px < 272 && p.py >= 70 && p.py < 133 &&
+          ui.gameAvailable[0]) {
         ui.selection = 0;
-        ui.versionChoice = 0;
         down |= KEY_A;
-      } else if (p.px >= 52 && p.px < 268 && p.py >= 136 && p.py < 196) {
+      } else if (p.px >= 48 && p.px < 272 && p.py >= 134 && p.py < 197 &&
+                 ui.gameAvailable[1]) {
         ui.selection = 1;
-        ui.versionChoice = 1;
         down |= KEY_A;
       }
     }
+    ui.versionChoice = ui.selection;
     if (ui.selection != previous && !(down & KEY_A))
       consoleAudioPlayMenuSelect();
-    if (down & KEY_A) {
+    if ((down & KEY_A) && ui.gameAvailable[ui.selection]) {
       consoleAudioPlayMenuSelect();
-      if (ui.selection == 0) selectHgssWalker(0);
-      else selectHgssWalker(1);
+      ui.pressedControl = ui.selection + 1;
+      ui.pendingAction = ui.selection + 1; /* 1 = HG, 2 = SS */
+      ui.pressUntilFrame = ui.frame + 8;   /* about 130 ms at 60 Hz */
     }
-    /* B/Back and the former Touch/Back artwork controls are intentionally absent. */
+    /* Unavailable versions remain visible but cannot be selected by any input. */
     return;
   }
   if (ui.saving)
@@ -1299,16 +1332,20 @@ static void input(u32 down) {
   }
   if (ui.screen == UI_HOME) {
     /* This menu has one actionable frame. B is intentionally ignored. */
+    if (!ui.info.hasPokemon || ui.pendingAction) return;
     ui.selection = 0;
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.px >= 47 && p.px < 273 && p.py >= 53 && p.py < 124)
+      /* Match the actual Open Pokéwalker button bounds in pw_menu_bottom.png. */
+      if (p.px >= 48 && p.px < 272 && p.py >= 87 && p.py < 152)
         down |= KEY_A;
     }
     if (down & KEY_A) {
       consoleAudioPlayMenuSelect();
-      homeAction();
+      ui.pressedControl = 3;
+      ui.pendingAction = 3; /* Open Pokéwalker after the pressed frame is shown. */
+      ui.pressUntilFrame = ui.frame + 8;
     }
   } else if (ui.screen == UI_SETTINGS) {
     if (down & KEY_SELECT) {
@@ -1383,7 +1420,10 @@ int main(void) {
   leaseSetReplace(replaceForLease);
   hidSetRepeatParameters(20, 6);
   ui.screen = UI_VERSION_SELECT;
-  ui.selection = ui.versionChoice = 0;
+  ui.gameAvailable[0] = hgssWalkerAvailable(0);
+  ui.gameAvailable[1] = hgssWalkerAvailable(1);
+  ui.selection = ui.versionChoice =
+      ui.gameAvailable[0] ? 0 : (ui.gameAvailable[1] ? 1 : 0);
 #ifdef __NDS__
   if (!ndsStorageReady())
     result(
@@ -1436,6 +1476,14 @@ int main(void) {
     uiBegin(1);
     uiBottom(&ui);
     uiEnd();
+    if (ui.pendingAction && ui.frame >= ui.pressUntilFrame) {
+      int action = ui.pendingAction;
+      ui.pendingAction = 0;
+      ui.pressedControl = 0;
+      if (action == 1) selectHgssWalker(0);
+      else if (action == 2) selectHgssWalker(1);
+      else if (action == 3) homeAction();
+    }
   }
   syncStop();
   if (directory)

@@ -51,6 +51,10 @@ typedef struct {
     unsigned classicRevision;
     int classicContrast;
     int language;
+    int gameAvailable[2];
+    int pressedControl;
+    int pendingAction;
+    unsigned pressUntilFrame;
 } UIState;
 const char *uiLocal(const char *text);
 int uiInit(void);
