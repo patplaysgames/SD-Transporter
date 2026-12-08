@@ -58,6 +58,7 @@ void uiExit(void);
 void uiBegin(int bottom);
 void uiEnd(void);
 void uiNotify(UIState *, const char *, uint64_t);
-void uiUpdateClock(UIState *, uint64_t);\nvoid uiTop(const UIState *);
+void uiUpdateClock(UIState *, uint64_t);
+void uiTop(const UIState *);
 void uiBottom(const UIState *);
 #endif
