@@ -421,7 +421,8 @@ int uiInit(void) {
     noPokemonMessage = C2D_SpriteSheetLoad("romfs:/gfx/no_pokemon_message.t3x");
     grassPlatform = C2D_SpriteSheetLoad("romfs:/gfx/grass_platform.t3x");
     pokemonFont = C2D_SpriteSheetLoad("romfs:/gfx/pokemon_ds_font.t3x");
-    pwWelcomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_welcome_top.t3x");\n    pwHomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_home_top.t3x");
+    pwWelcomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_welcome_top.t3x");
+    pwHomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_home_top.t3x");
     pwNoPokemonTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_no_pokemon_top.t3x");
     pwNoPokemonBottom = C2D_SpriteSheetLoad("romfs:/gfx/pw_no_pokemon_bottom.t3x");
     pwVersionSelect = C2D_SpriteSheetLoad("romfs:/gfx/pw_version_select_bottom.t3x");
@@ -455,7 +456,8 @@ void uiExit(void) {
     C2D_SpriteSheetFree(noPokemonMessage);
     C2D_SpriteSheetFree(grassPlatform);
     C2D_SpriteSheetFree(pokemonFont);
-    C2D_SpriteSheetFree(pwWelcomeTop);\n    C2D_SpriteSheetFree(pwHomeTop);
+    C2D_SpriteSheetFree(pwWelcomeTop);
+    C2D_SpriteSheetFree(pwHomeTop);
     C2D_SpriteSheetFree(pwNoPokemonTop);
     C2D_SpriteSheetFree(pwNoPokemonBottom);
     C2D_SpriteSheetFree(pwVersionSelect);
