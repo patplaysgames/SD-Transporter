@@ -1044,25 +1044,33 @@ static void input(u32 down) {
     return;
   }
   if (ui.screen == UI_VERSION_SELECT) {
-    /* Play only when a real bottom-screen option is activated. */
-    if (down & KEY_A) consoleAudioPlayMenuSelect();
-    if (down & (KEY_UP | KEY_LEFT)) ui.selection = ui.selection > 0 ? ui.selection - 1 : 3;
-    if (down & (KEY_DOWN | KEY_RIGHT)) ui.selection = (ui.selection + 1) % 4;
-    if (ui.selection < 2) ui.versionChoice = ui.selection;
+    int previous = ui.selection;
+    if (down & (KEY_UP | KEY_LEFT))
+      ui.selection = ui.selection == 0 ? 1 : 0;
+    if (down & (KEY_DOWN | KEY_RIGHT))
+      ui.selection = ui.selection == 0 ? 1 : 0;
+    ui.versionChoice = ui.selection;
     if (down & KEY_TOUCH) {
-      touchPosition p; hidTouchRead(&p);
-      if (p.py >= 58 && p.py < 102) { ui.selection = 0; ui.versionChoice = 0; down |= KEY_A; }
-      else if (p.py >= 106 && p.py < 150) { ui.selection = 1; ui.versionChoice = 1; down |= KEY_A; }
-      else if (p.py >= 177 && p.py < 207 && p.px >= 85 && p.px < 158) { ui.selection = 2; down |= KEY_A; }
-      else if (p.py >= 177 && p.py < 207 && p.px >= 160 && p.px < 238) { ui.selection = 3; down |= KEY_A; }
+      touchPosition p;
+      hidTouchRead(&p);
+      if (p.px >= 52 && p.px < 268 && p.py >= 72 && p.py < 132) {
+        ui.selection = 0;
+        ui.versionChoice = 0;
+        down |= KEY_A;
+      } else if (p.px >= 52 && p.px < 268 && p.py >= 136 && p.py < 196) {
+        ui.selection = 1;
+        ui.versionChoice = 1;
+        down |= KEY_A;
+      }
     }
-    if (down & KEY_B) { quit = 1; return; }
+    if (ui.selection != previous && !(down & KEY_A))
+      consoleAudioPlayMenuSelect();
     if (down & KEY_A) {
+      consoleAudioPlayMenuSelect();
       if (ui.selection == 0) selectHgssWalker(0);
-      else if (ui.selection == 1) selectHgssWalker(1);
-      else if (ui.selection == 2) selectHgssWalker(ui.versionChoice == 1);
-      else if (ui.selection == 3) quit = 1;
+      else selectHgssWalker(1);
     }
+    /* B/Back and the former Touch/Back artwork controls are intentionally absent. */
     return;
   }
   if (ui.saving)
@@ -1295,10 +1303,13 @@ static void input(u32 down) {
     if (down & KEY_TOUCH) {
       touchPosition p;
       hidTouchRead(&p);
-      if (p.px >= 40 && p.px < 280 && p.py >= 92 && p.py < 140)
+      if (p.px >= 47 && p.px < 273 && p.py >= 53 && p.py < 124)
         down |= KEY_A;
     }
-    if (down & KEY_A) { consoleAudioPlayMenuSelect(); homeAction(); }
+    if (down & KEY_A) {
+      consoleAudioPlayMenuSelect();
+      homeAction();
+    }
   } else if (ui.screen == UI_SETTINGS) {
     if (down & KEY_SELECT) {
       ui.screen = UI_REWARD_SETTINGS;

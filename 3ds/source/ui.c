@@ -21,10 +21,11 @@ const char *uiLocal(const char *text) {
 static C3D_RenderTarget *targets[2];
 static C2D_SpriteSheet topBackground, bottomBackground, selectionFrame;
 static C2D_SpriteSheet welcomeMessage, noPokemonMessage, grassPlatform, pokemonFont;
-static C2D_SpriteSheet pwWelcomeTop, pwNoPokemonTop, pwNoPokemonBottom;
+static C2D_SpriteSheet pwWelcomeTop, pwNoPokemonTop, pwNoPokemonBottom, pwHomeTop;
 static C2D_SpriteSheet pwVersionSelect, pwMenuBottom, pwSavingBottom;
 static C2D_SpriteSheet pwSpriteFrame, pwUiFrames;
 static C2D_SpriteSheet pwFrameWide, pwFrameSmallLeft, pwFrameSmallRight, pwFrameLong;
+static C2D_SpriteSheet pwStatusPortrait, pwStatusName, pwStatusSteps, pwStatusWatts, pwStatusToday, pwStatusCourse;
 static C2D_SpriteSheet gen4Sheet, routeBackground;
 static int gen4SheetIndex = -1;
 static char routeBackgroundName[64];
@@ -177,6 +178,30 @@ static void centeredLabel(float centerX, float y, float scale, uint32_t color,
     if (width > maxwidth) width = maxwidth;
     label(centerX - width / 2.0f, y, scale, color, text, maxwidth);
 }
+/* Native 3DS shared-font renderer for the Pokéwalker status panels.
+ * C2D_TextParse with a NULL font uses the system shared font. A tiny second
+ * pass creates a restrained bold appearance without adding a font asset. */
+static void statusSystemText(const char *value, float centerX, float y,
+                             float maxWidth, float maxHeight, float preferredScale,
+                             uint32_t color) {
+    C2D_Text text;
+    float width = 0.0f, height = 0.0f;
+    if (!value || !value[0] || !textbuf) return;
+    C2D_TextBufClear(textbuf);
+    C2D_TextParse(&text, textbuf, value); /* NULL font = shared 3DS system font */
+    C2D_TextGetDimensions(&text, 1.0f, 1.0f, &width, &height);
+    if (width <= 0.0f || height <= 0.0f) return;
+    float scale = preferredScale;
+    if (width * scale > maxWidth) scale = maxWidth / width;
+    if (height * scale > maxHeight) scale = maxHeight / height;
+    if (scale <= 0.0f) return;
+    float drawWidth = width * scale;
+    float x = centerX - drawWidth * 0.5f;
+    C2D_TextOptimize(&text);
+    C2D_DrawText(&text, C2D_WithColor, x, y, 0.0f, scale, scale, color);
+    /* Citro2D has no font-weight flag; a sub-pixel offset gives a subtle bold. */
+    C2D_DrawText(&text, C2D_WithColor, x + 0.45f, y, 0.0f, scale, scale, color);
+}
 static void paragraph(float x, float y, float scale, uint32_t color, const char *text, float width,
                       unsigned lines, float spacing) {
     char line[512];
@@ -318,37 +343,49 @@ static void frameImage(C2D_SpriteSheet sheet, float x, float y, float w, float h
                                w / sourceW, h / sourceH);
 }
 static void infoTop(const UIState *s) {
-    /* Keep the existing route background; use the supplied green pixel frames
-       as the complete data presentation, without the old title/header. */
-    frameImage(pwSpriteFrame, 12, 10, 148, 148, 512, 468);
+    /* HGSS-inspired status arrangement using the user's individual cream frames.
+       Coordinates are authored for the native 400x240 top display. */
+    frameImage(pwStatusPortrait, 5, 49, 126, 116, 256, 256);
     if (s->info.hasPokemon) {
         C2D_Image sprite = pokemonImage(s->info.species);
         if (sprite.tex) {
-            float scale = 1.02f;
+            float scale = 0.78f;
             float sw = 96.0f * scale;
-            C2D_DrawImageAt(sprite, 38 + (96.0f - sw) / 2.0f, 42, 0, NULL, scale, scale);
+            C2D_DrawImageAt(sprite, 20 + (96.0f - sw) / 2.0f, 75, 0, NULL, scale, scale);
         }
     }
-    frameImage(pwFrameSmallLeft, 12, 162, 148, 48, 338, 140);
-    centeredLabel(86, 169, .62f, INK,
-                  s->info.hasPokemon ? speciesName(s->info.species) : "No Pokémon", 128);
 
-    frameImage(pwFrameLong, 170, 10, 218, 58, 722, 133);
-    label(188, 18, .48f, MUTED, "STROLL STEPS", 180);
-    fmt(188, 36, 1.02f, INK, 180, "%lu", (unsigned long)(s->info.strollSteps + s->pending));
+    frameImage(pwStatusSteps, 164, 7, 231, 59, 512, 144);
+    statusSystemText("STROLL STEPS", 279.5f, 14, 196, 20, 0.57f, INK);
+    char steps[32];
+    snprintf(steps, sizeof(steps), "%lu", (unsigned long)(s->info.strollSteps + s->pending));
+    statusSystemText(steps, 279.5f, 35, 185, 25, 0.78f, INK);
 
-    frameImage(pwFrameSmallLeft, 170, 76, 104, 58, 338, 140);
-    label(185, 84, .43f, MUTED, "WATTS", 75);
-    fmt(185, 103, .82f, TEAL, 75, "%u", s->info.watts);
-    frameImage(pwFrameSmallRight, 282, 76, 106, 58, 347, 141);
-    label(297, 84, .43f, MUTED, "TODAY", 76);
-    fmt(297, 103, .78f, INK, 76, "%lu", (unsigned long)(s->info.todaySteps + s->pending));
+    frameImage(pwStatusWatts, 164, 72, 106, 53, 256, 144);
+    statusSystemText("WATTS", 217.0f, 78, 83, 17, 0.48f, INK);
+    char watts[24];
+    snprintf(watts, sizeof(watts), "%u", s->info.watts);
+    statusSystemText(watts, 217.0f, 96, 82, 21, 0.66f, INK);
 
-    frameImage(pwFrameLong, 170, 142, 218, 68, 722, 133);
-    label(188, 149, .43f, MUTED, "ROUTE / AREA", 180);
-    centeredLabel(279, 169, .62f, INK,
-                  s->info.route[0] ? s->info.route : "Unknown Area", 184);
+    frameImage(pwStatusToday, 278, 72, 117, 53, 256, 144);
+    statusSystemText("TODAY", 336.5f, 78, 92, 17, 0.48f, INK);
+    char today[24];
+    snprintf(today, sizeof(today), "%lu", (unsigned long)(s->info.todaySteps + s->pending));
+    statusSystemText(today, 336.5f, 96, 92, 21, 0.66f, INK);
+
+    frameImage(pwStatusName, 5, 176, 145, 55, 320, 128);
+    char pokemonName[96];
+    snprintf(pokemonName, sizeof(pokemonName), "%s",
+             s->info.hasPokemon ? speciesName(s->info.species) : "NO POKEMON");
+    for (char *q = pokemonName; *q; ++q) *q = (char)toupper((unsigned char)*q);
+    statusSystemText(pokemonName, 77.5f, 194, 116, 22, 0.56f, INK);
+
+    frameImage(pwStatusCourse, 164, 176, 231, 55, 512, 160);
+    statusSystemText("COURSE", 279.5f, 181, 190, 17, 0.48f, INK);
+    statusSystemText(s->info.route[0] ? s->info.route : "UNKNOWN",
+                     279.5f, 199, 190, 22, 0.54f, INK);
 }
+
 /* Transient notices do not share storage with game prompts or result titles. */
 void uiNotify(UIState *s, const char *text, uint64_t now) {
     snprintf(s->toast, sizeof(s->toast), "%s", text);
@@ -384,7 +421,7 @@ int uiInit(void) {
     noPokemonMessage = C2D_SpriteSheetLoad("romfs:/gfx/no_pokemon_message.t3x");
     grassPlatform = C2D_SpriteSheetLoad("romfs:/gfx/grass_platform.t3x");
     pokemonFont = C2D_SpriteSheetLoad("romfs:/gfx/pokemon_ds_font.t3x");
-    pwWelcomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_welcome_top.t3x");
+    pwWelcomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_welcome_top.t3x");\n    pwHomeTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_home_top.t3x");
     pwNoPokemonTop = C2D_SpriteSheetLoad("romfs:/gfx/pw_no_pokemon_top.t3x");
     pwNoPokemonBottom = C2D_SpriteSheetLoad("romfs:/gfx/pw_no_pokemon_bottom.t3x");
     pwVersionSelect = C2D_SpriteSheetLoad("romfs:/gfx/pw_version_select_bottom.t3x");
@@ -396,11 +433,17 @@ int uiInit(void) {
     pwFrameSmallLeft = C2D_SpriteSheetLoad("romfs:/gfx/pw_frame_small_left.t3x");
     pwFrameSmallRight = C2D_SpriteSheetLoad("romfs:/gfx/pw_frame_small_right.t3x");
     pwFrameLong = C2D_SpriteSheetLoad("romfs:/gfx/pw_frame_long.t3x");
+    pwStatusPortrait = C2D_SpriteSheetLoad("romfs:/gfx/frame_pokemon_portrait.t3x");
+    pwStatusName = C2D_SpriteSheetLoad("romfs:/gfx/frame_pokemon_name.t3x");
+    pwStatusSteps = C2D_SpriteSheetLoad("romfs:/gfx/frame_stroll_steps.t3x");
+    pwStatusWatts = C2D_SpriteSheetLoad("romfs:/gfx/frame_watts.t3x");
+    pwStatusToday = C2D_SpriteSheetLoad("romfs:/gfx/frame_today.t3x");
+    pwStatusCourse = C2D_SpriteSheetLoad("romfs:/gfx/frame_route_area.t3x");
     targets[0] = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
     targets[1] = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
     textbuf = C2D_TextBufNew(8192);
     measurebuf = C2D_TextBufNew(1024);
-    return walkerShell && topBackground && bottomBackground && selectionFrame && welcomeMessage && noPokemonMessage && grassPlatform && pokemonFont && pwWelcomeTop && pwNoPokemonTop && pwNoPokemonBottom && pwVersionSelect && pwMenuBottom && pwSavingBottom && pwSpriteFrame && pwUiFrames && pwFrameWide && pwFrameSmallLeft && pwFrameSmallRight && pwFrameLong && targets[0] && targets[1] && textbuf && measurebuf;
+    return walkerShell && topBackground && bottomBackground && pwHomeTop && selectionFrame && welcomeMessage && noPokemonMessage && grassPlatform && pokemonFont && pwWelcomeTop && pwNoPokemonTop && pwNoPokemonBottom && pwVersionSelect && pwMenuBottom && pwSavingBottom && pwSpriteFrame && pwUiFrames && pwFrameWide && pwFrameSmallLeft && pwFrameSmallRight && pwFrameLong && pwStatusPortrait && pwStatusName && pwStatusSteps && pwStatusWatts && pwStatusToday && pwStatusCourse && targets[0] && targets[1] && textbuf && measurebuf;
 }
 void uiExit(void) {
     if (gen4Sheet) C2D_SpriteSheetFree(gen4Sheet);
@@ -412,7 +455,7 @@ void uiExit(void) {
     C2D_SpriteSheetFree(noPokemonMessage);
     C2D_SpriteSheetFree(grassPlatform);
     C2D_SpriteSheetFree(pokemonFont);
-    C2D_SpriteSheetFree(pwWelcomeTop);
+    C2D_SpriteSheetFree(pwWelcomeTop);\n    C2D_SpriteSheetFree(pwHomeTop);
     C2D_SpriteSheetFree(pwNoPokemonTop);
     C2D_SpriteSheetFree(pwNoPokemonBottom);
     C2D_SpriteSheetFree(pwVersionSelect);
@@ -424,6 +467,12 @@ void uiExit(void) {
     C2D_SpriteSheetFree(pwFrameSmallLeft);
     C2D_SpriteSheetFree(pwFrameSmallRight);
     C2D_SpriteSheetFree(pwFrameLong);
+    C2D_SpriteSheetFree(pwStatusPortrait);
+    C2D_SpriteSheetFree(pwStatusName);
+    C2D_SpriteSheetFree(pwStatusSteps);
+    C2D_SpriteSheetFree(pwStatusWatts);
+    C2D_SpriteSheetFree(pwStatusToday);
+    C2D_SpriteSheetFree(pwStatusCourse);
     C2D_TextBufDelete(textbuf);
     C2D_TextBufDelete(measurebuf);
     C2D_Fini();
@@ -541,8 +590,10 @@ void uiTop(const UIState *s) {
         return;
     }
     if (s->screen == UI_HOME) {
-        if (s->info.hasPokemon) pokemonCard(s, 116, 45, 168, 166);
-        else C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwNoPokemonTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+        /* The menu uses the supplied green Pokéwalker-device artwork as its
+           complete top-screen background; no route background or sprite. */
+        C2D_DrawImageAt(C2D_SpriteSheetGetImage(s->info.hasPokemon ? pwHomeTop : pwNoPokemonTop, 0),
+                        0, 0, 0, NULL, 1.0f, 1.0f);
         return;
     }
     infoTop(s);
@@ -594,14 +645,10 @@ void uiBottom(const UIState *s) {
     if (s->screen == UI_VERSION_SELECT) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwVersionSelect, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
         /* The red selection outline is static and only covers real controls. */
-        if (s->selection == 0 || s->selection == 1) {
-            float y = s->selection == 0 ? 58.0f : 106.0f;
-            rect(41, y, 238, 2, RED); rect(41, y + 42, 238, 2, RED);
-            rect(41, y, 2, 44, RED); rect(277, y, 2, 44, RED);
-        } else {
-            float x = s->selection == 2 ? 87.0f : 163.0f;
-            rect(x, 176, 70, 2, RED); rect(x, 204, 70, 2, RED);
-            rect(x, 176, 2, 30, RED); rect(x + 68, 176, 2, 30, RED);
+        {
+            float y = s->selection == 0 ? 72.0f : 136.0f;
+            rect(51, y, 218, 2, RED); rect(51, y + 58, 218, 2, RED);
+            rect(51, y, 2, 60, RED); rect(267, y, 2, 60, RED);
         }
         return;
     }
@@ -613,10 +660,10 @@ void uiBottom(const UIState *s) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(s->info.hasPokemon ? pwMenuBottom : pwNoPokemonBottom, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
         /* Static red focus border around the actual Navigate Pokéwalker control. */
         if (s->info.hasPokemon) {
-            rect(41, 92, 238, 2, RED);
-            rect(41, 136, 238, 2, RED);
-            rect(41, 92, 2, 46, RED);
-            rect(277, 92, 2, 46, RED);
+            rect(47, 53, 226, 2, RED);
+            rect(47, 122, 226, 2, RED);
+            rect(47, 53, 2, 71, RED);
+            rect(271, 53, 2, 71, RED);
         }
         return;
     }
