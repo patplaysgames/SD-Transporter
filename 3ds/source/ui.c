@@ -409,6 +409,8 @@ static void status(const UIState *s) {
 }
 int uiInit(void) {
     gfxInitDefault();
+    /* Use libctru Wide Mode: C2D_CreateScreenTarget now creates an 800x240 top target. */
+    gfxSetWide(true);
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE))
         return 0;
     if (!C2D_Init(12000))
@@ -536,6 +538,9 @@ static const char *routeBackgroundAsset(const char *route) {
 void uiTop(const UIState *s) {
     language = s->language;
     bottomText = 0;
+    C2D_ViewReset();
+    /* Existing top UI is authored in 400x240 coordinates; map it to 800x240. */
+    C2D_ViewScale(2.0f, 1.0f);
     background(400, s->frame);
     if ((s->screen == UI_HOME || s->screen == UI_CLASSIC) && s->loaded && s->info.route[0]) {
         const char *asset = routeBackgroundAsset(s->info.route);
@@ -570,10 +575,15 @@ void uiTop(const UIState *s) {
     }
     if (s->screen == UI_WELCOME || s->screen == UI_VERSION_SELECT) {
         if (s->screen == UI_VERSION_SELECT &&
-            !s->gameAvailable[0] && !s->gameAvailable[1])
+            !s->gameAvailable[0] && !s->gameAvailable[1]) {
+            /* Legacy 400x240 no-Pokemon artwork is scaled to the wide target. */
             C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwNoPokemonTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
-        else
+        } else {
+            /* This texture is 1024x256 storage with 800x240 artwork at its top-left.
+               Draw at native texture size; the 800x240 render target clips padding. */
+            C2D_ViewReset();
             C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwWelcomeTop, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
+        }
         return;
     }
     if (s->screen == UI_SCAN) {
@@ -644,6 +654,8 @@ static void tile(float x, float y, float w, float h, const char *a, const char *
 void uiBottom(const UIState *s) {
     language = s->language;
     bottomText = 1;
+    /* Bottom screen remains standard 320x240; do not inherit top Wide Mode transform. */
+    C2D_ViewReset();
     background(320, s->frame);
     if (s->screen == UI_WELCOME) {
         C2D_DrawImageAt(C2D_SpriteSheetGetImage(pwNoPokemonBottom, 0), 0, 0, 0, NULL, 1.0f, 1.0f);
